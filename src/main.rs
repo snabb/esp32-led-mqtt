@@ -20,7 +20,7 @@ use esp_hal::{
     efuse,
     gpio::{Input, Output, OutputConfig},
     ram,
-    rmt::Rmt,
+    rmt::{PulseCode, Rmt, RmtConfig, TxChannel, TxConfig},
     time::Rate,
     timer::timg::TimerGroup,
 };
@@ -30,7 +30,7 @@ use esp_radio::wifi::{
 };
 use esp32_led_mqtt::{EffectId, EffectRuntime, corrected};
 use log::{error, info, warn};
-use smart_leds::{RGB8, SmartLedsWrite};
+use smart_leds::RGB8;
 use static_cell::StaticCell;
 
 mod button;
@@ -79,9 +79,6 @@ include!(concat!(env!("OUT_DIR"), "/hardware.rs"));
 #[cfg(feature = "wifi")]
 static PACKET_POOL: StaticPool<1536, 16, 4> = StaticPool::new();
 
-// Wi-Fi activity can delay RMT refills; extra RMT memory gives the LED transfer
-// more slack while the radio stack is running.
-const RMT_MEMORY_BLOCKS: u8 = 4;
 // The OTA manifest must match the version embedded in the app descriptor.
 esp_bootloader_esp_idf::esp_app_desc!(
     env!("FIRMWARE_BUILD_ID"),
@@ -126,10 +123,15 @@ async fn main(spawner: Spawner) -> ! {
         env!("FIRMWARE_BUILD_ID"),
         env!("FIRMWARE_HARDWARE_ID")
     );
-    let (usb_rx, _usb_tx) =
-        esp_hal::usb::usb_serial_jtag::UsbSerialJtag::new(peripherals.USB_DEVICE)
-            .into_async()
-            .split();
+    let (usb_rx, _usb_tx) = esp_hal::usb::usb_serial_jtag::UsbSerialJtag::new(
+        peripherals.USB_DEVICE,
+        peripherals.GPIO13,
+        peripherals.GPIO12,
+        Default::default(),
+    )
+    .expect("failed to configure USB serial/JTAG")
+    .into_async()
+    .split();
     spawner.spawn(config::usb_task(usb_rx).unwrap());
     let (mut flash, layout) = flash::open(peripherals.FLASH);
     let loaded = match layout {
@@ -164,17 +166,24 @@ async fn main(spawner: Spawner) -> ! {
     );
     info!("Device identity {}", identity.slug.as_str());
 
-    let rmt_frequency = Rate::from_mhz(80);
-    let rmt = Rmt::new(peripherals.RMT, rmt_frequency).expect("failed to initialize RMT");
-
-    let strip = LedStrip::new_with_memsize(
-        LED_TIMING,
-        rmt.channel0,
-        led_data_pin!(peripherals),
-        RMT_MEMORY_BLOCKS,
-        rmt_frequency,
+    let rmt = Rmt::new(
+        peripherals.RMT,
+        RmtConfig::default().with_frequency(Rate::from_mhz(80)),
     )
-    .expect("failed to configure RMT LED channel");
+    .expect("failed to initialize RMT");
+    // The extra RAM blocks give LED transmission more time between refills.
+    let strip = rmt
+        .tx_channel(
+            (
+                peripherals.RMT_CH0,
+                peripherals.RMT_CH1,
+                peripherals.RMT_CH2,
+                peripherals.RMT_CH3,
+            ),
+            TxConfig::default(),
+        )
+        .expect("failed to configure RMT LED channel")
+        .with_pin(led_data_pin!(peripherals));
 
     let led_power_pin: Option<esp_hal::gpio::AnyPin<'static>> = led_power_pin!(peripherals);
     let led_power = led_power_pin.map(|pin| {
@@ -259,11 +268,15 @@ async fn main(spawner: Spawner) -> ! {
     run_led_loop(strip, led_power).await
 }
 
-async fn run_led_loop(mut strip: LedStrip<'static>, mut led_power: Option<Output<'static>>) -> ! {
+async fn run_led_loop(
+    mut strip: TxChannel<'_, esp_hal::Blocking>,
+    mut led_power: Option<Output<'static>>,
+) -> ! {
     let mut effect_runtime =
         EffectRuntime::<LED_COUNT>::new(effect_params(EffectId::Rainbow, light_state()));
     let mut led_power_on = light_state().on;
     let mut ticker = Ticker::every(LED_FRAME_INTERVAL);
+    let mut pulses = [PulseCode::default(); LED_COUNT * 24 + 1];
 
     loop {
         ticker.next().await;
@@ -289,7 +302,7 @@ async fn run_led_loop(mut strip: LedStrip<'static>, mut led_power: Option<Output
         if LED_REVERSED {
             output.reverse();
         }
-        write_frame(&mut strip, &output);
+        write_frame(&mut strip, &output, &mut pulses);
         if !light_on && led_power_on {
             if let Some(power) = led_power.as_mut() {
                 power.set_level(!LED_POWER_ACTIVE_LEVEL);
@@ -299,9 +312,39 @@ async fn run_led_loop(mut strip: LedStrip<'static>, mut led_power: Option<Output
     }
 }
 
-fn write_frame(strip: &mut LedStrip<'_>, output: &[RGB8; LED_COUNT]) {
+fn write_frame(
+    strip: &mut TxChannel<'_, esp_hal::Blocking>,
+    output: &[RGB8; LED_COUNT],
+    pulses: &mut [PulseCode; LED_COUNT * 24 + 1],
+) {
+    use esp_hal::gpio::Level::{High, Low};
+
+    let mhz = strip.tick_rate().as_mhz();
+    let bits = LED_BIT_TIMING_NS.map(|[high, low]| {
+        PulseCode::new(
+            High,
+            (high * mhz / 1000) as u16,
+            Low,
+            (low * mhz / 1000) as u16,
+        )
+    });
+    let (pixel_codes, reset_code) = pulses.as_chunks_mut::<24>();
+    for (pixel, codes) in output.iter().zip(pixel_codes) {
+        let rgb = [pixel.r, pixel.g, pixel.b];
+        for (channel, codes) in LED_COLOR_ORDER
+            .into_iter()
+            .zip(codes.as_chunks_mut::<8>().0)
+        {
+            for (bit, code) in codes.iter_mut().rev().enumerate() {
+                *code = bits[usize::from((rgb[channel] >> bit) & 1)];
+            }
+        }
+    }
+    let reset_half = (LED_RESET_US / 2 * mhz) as u16;
+    reset_code[0] = PulseCode::new(Low, reset_half, Low, reset_half);
+
     // Keep the short RMT refill window from being preempted by radio work.
-    match critical_section::with(|_| strip.write(*output)) {
+    match critical_section::with(|_| strip.transmit(pulses)) {
         Ok(()) => ota::LED_READY.store(true, core::sync::atomic::Ordering::Relaxed),
         Err(err) => error!("LED write failed: {:?}", err),
     }

@@ -4,7 +4,6 @@ use core::sync::atomic::AtomicBool;
 use core::sync::atomic::{AtomicU32, Ordering};
 use embassy_embedded_hal::adapter::{BlockingAsync, YieldingAsync};
 use embassy_time::Timer;
-use embedded_io_async::Read;
 use esp_hal::{Async, usb::usb_serial_jtag::UsbSerialJtagRx};
 use esp32_led_mqtt::{
     config_store,
@@ -210,7 +209,7 @@ pub async fn usb_task(mut rx: UsbSerialJtagRx<'static, Async>) {
     let mut overflow = false;
     let mut chunk = [0; 64];
     loop {
-        let read = match rx.read(&mut chunk).await {
+        let read = match rx.read_async(&mut chunk).await {
             Ok(read) => read,
             Err(_) => {
                 Timer::after_millis(100).await;

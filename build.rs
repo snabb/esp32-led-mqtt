@@ -115,21 +115,21 @@ fn emit_hardware() {
     );
     let count = number("led_count");
     assert!((1..=512).contains(&count), "led_count must be 1-512");
-    let timing = match text("timing") {
-        "sk6812" => "SK68XX_TIMING",
-        "ws2812" => "WS2812_TIMING",
-        "ws2812b" => "WS2812B_TIMING",
-        "ws2811" => "WS2811_TIMING",
-        "ws2811_low_speed" => "WS2811_LOW_SPEED_TIMING",
+    let (zero_high, zero_low, one_high, one_low, reset_us) = match text("timing") {
+        "sk6812" => (320, 880, 640, 560, 300),
+        "ws2812" => (350, 700, 800, 600, 80),
+        "ws2812b" => (400, 800, 850, 450, 300),
+        "ws2811" => (250, 1000, 600, 650, 300),
+        "ws2811_low_speed" => (500, 2000, 1200, 1300, 300),
         _ => panic!("unsupported LED timing"),
     };
     let order = match text("color_order") {
-        "rgb" => "Rgb",
-        "rbg" => "Rbg",
-        "grb" => "Grb",
-        "gbr" => "Gbr",
-        "brg" => "Brg",
-        "bgr" => "Bgr",
+        "rgb" => [0, 1, 2],
+        "rbg" => [0, 2, 1],
+        "grb" => [1, 0, 2],
+        "gbr" => [1, 2, 0],
+        "brg" => [2, 0, 1],
+        "bgr" => [2, 1, 0],
         _ => panic!("unsupported color order"),
     };
     let data = number("data_gpio");
@@ -194,8 +194,9 @@ const LED_COUNT: usize = {count};
 const LED_REVERSED: bool = {reversed};
 const LED_POWER_ACTIVE_LEVEL: esp_hal::gpio::Level = esp_hal::gpio::Level::{level};
 const LED_FRAME_INTERVAL: embassy_time::Duration = embassy_time::Duration::from_micros({frame});
-const LED_TIMING: esp_hal_smartled::Timing = esp_hal_smartled::{timing};
-type LedStrip<'d> = esp_hal_smartled::RmtSmartLeds<'d, {{ esp_hal_smartled::buffer_size::<smart_leds::RGB8>(LED_COUNT) }}, esp_hal::Blocking, smart_leds::RGB8, esp_hal_smartled::color_order::{order}>;
+const LED_BIT_TIMING_NS: [[u32; 2]; 2] = [[{zero_high}, {zero_low}], [{one_high}, {one_low}]];
+const LED_RESET_US: u32 = {reset_us};
+const LED_COLOR_ORDER: [usize; 3] = {order:?};
 macro_rules! led_data_pin {{ ($p:ident) => {{ $p.GPIO{data} }}; }}
 macro_rules! led_power_pin {{ ($p:ident) => {{ {power} }}; }}
 macro_rules! button_pin {{ ($p:ident) => {{ {button} }}; }}

@@ -868,7 +868,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5b68712c02bff2348323c1441ab2e8528e32af4f8f9edf29356356290328c8e6"
 dependencies = [
  "domain-macros",
- "heapless 0.9.3",
+ "heapless",
  "jiff",
  "octseq",
 ]
@@ -891,7 +891,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4c32f19b7b4fb455e0bc270bcfe8ca595813ea935a2606447a32fe99b0b1843"
 dependencies = [
  "domain",
- "heapless 0.9.3",
+ "heapless",
  "rand_core 0.10.1",
 ]
 
@@ -929,7 +929,7 @@ checksum = "b0641612053b2f34fc250bb63f6630ae75de46e02ade7f457268447081d709ce"
 dependencies = [
  "embassy-futures",
  "embassy-hal-internal",
- "embassy-sync 0.8.0",
+ "embassy-sync",
  "embedded-hal 0.2.7",
  "embedded-hal 1.0.0",
  "embedded-hal-async",
@@ -990,10 +990,10 @@ version = "0.9.1"
 source = "git+https://github.com/embassy-rs/embassy?rev=8a940dab0d56a910277b816987e45315ca7979aa#8a940dab0d56a910277b816987e45315ca7979aa"
 dependencies = [
  "document-features",
- "embassy-sync 0.8.0",
+ "embassy-sync",
  "embassy-time",
  "embedded-io-async 0.7.0",
- "heapless 0.9.3",
+ "heapless",
  "log",
  "xarxa",
  "xarxa-driver",
@@ -1007,34 +1007,6 @@ checksum = "524eb3c489760508f71360112bca70f6e53173e6fe48fc5f0efd0f5ab217751d"
 
 [[package]]
 name = "embassy-sync"
-version = "0.6.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d2c8cdff05a7a51ba0087489ea44b0b1d97a296ca6b1d6d1a33ea7423d34049"
-dependencies = [
- "cfg-if",
- "critical-section",
- "embedded-io-async 0.6.1",
- "futures-sink",
- "futures-util",
- "heapless 0.8.0",
-]
-
-[[package]]
-name = "embassy-sync"
-version = "0.7.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73974a3edbd0bd286759b3d483540f0ebef705919a5f56f4fc7709066f71689b"
-dependencies = [
- "cfg-if",
- "critical-section",
- "embedded-io-async 0.6.1",
- "futures-core",
- "futures-sink",
- "heapless 0.8.0",
-]
-
-[[package]]
-name = "embassy-sync"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7bbd85cf5a5ae56bdf26f618364af642d1d0a4e245cdd75cd9aabda382f65a81"
@@ -1044,7 +1016,7 @@ dependencies = [
  "embedded-io-async 0.7.0",
  "futures-core",
  "futures-sink",
- "heapless 0.9.3",
+ "heapless",
 ]
 
 [[package]]
@@ -1079,7 +1051,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "168297bf80aaf114b3c9ad589bf38b01b3009b9af7f97cd18086c5bbf96f5693"
 dependencies = [
  "embassy-executor-timer-queue",
- "heapless 0.9.3",
+ "heapless",
 ]
 
 [[package]]
@@ -1258,7 +1230,7 @@ dependencies = [
 [[package]]
 name = "esp-alloc"
 version = "0.11.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "allocator-api2",
  "document-features",
@@ -1273,13 +1245,13 @@ dependencies = [
 [[package]]
 name = "esp-backtrace"
 version = "0.20.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "esp-config",
  "esp-metadata-generated",
  "esp-println",
- "heapless 0.9.3",
+ "heapless",
  "riscv",
  "xtensa-lx",
 ]
@@ -1287,7 +1259,7 @@ dependencies = [
 [[package]]
 name = "esp-bootloader-esp-idf"
 version = "0.6.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "esp-config",
@@ -1304,7 +1276,7 @@ dependencies = [
 [[package]]
 name = "esp-config"
 version = "0.8.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "esp-metadata-generated",
@@ -1316,7 +1288,7 @@ dependencies = [
 [[package]]
 name = "esp-hal"
 version = "1.2.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "bitfield",
  "bytemuck",
@@ -1327,7 +1299,7 @@ dependencies = [
  "document-features",
  "embassy-embedded-hal",
  "embassy-futures",
- "embassy-sync 0.8.0",
+ "embassy-sync",
  "embedded-can",
  "embedded-hal 1.0.0",
  "embedded-hal-async",
@@ -1355,6 +1327,7 @@ dependencies = [
  "esp32s3",
  "esp32s31",
  "fugit",
+ "ghash",
  "instability",
  "log",
  "nb 1.1.0",
@@ -1386,7 +1359,7 @@ dependencies = [
 [[package]]
 name = "esp-hal-procmacros"
 version = "0.23.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "object",
@@ -1395,19 +1368,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "termcolor",
-]
-
-[[package]]
-name = "esp-hal-smartled"
-version = "0.18.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5315ad80e19e70920e282676e56fec5fb2115c36c9f9fbe14b154148ba761743"
-dependencies = [
- "document-features",
- "esp-hal",
- "num-traits",
- "smart-leds-trait",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1435,12 +1395,12 @@ dependencies = [
 [[package]]
 name = "esp-metadata-generated"
 version = "0.6.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 
 [[package]]
 name = "esp-phy"
 version = "0.3.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "esp-config",
@@ -1455,7 +1415,7 @@ dependencies = [
 [[package]]
 name = "esp-println"
 version = "0.18.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "esp-metadata-generated",
@@ -1467,14 +1427,14 @@ dependencies = [
 [[package]]
 name = "esp-radio"
 version = "1.0.0-beta.2"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "allocator-api2",
  "byte",
  "docsplay",
  "document-features",
  "embassy-net-driver",
- "embassy-sync 0.8.0",
+ "embassy-sync",
  "embedded-io 0.6.1",
  "embedded-io 0.7.1",
  "embedded-io-async 0.6.1",
@@ -1514,7 +1474,7 @@ dependencies = [
 [[package]]
 name = "esp-radio-rtos-driver"
 version = "0.4.2"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "esp-sync",
  "portable-atomic",
@@ -1523,7 +1483,7 @@ dependencies = [
 [[package]]
 name = "esp-riscv-rt"
 version = "0.15.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "riscv",
@@ -1533,7 +1493,7 @@ dependencies = [
 [[package]]
 name = "esp-rom-sys"
 version = "0.1.5"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "esp-metadata-generated",
@@ -1543,13 +1503,13 @@ dependencies = [
 [[package]]
 name = "esp-rtos"
 version = "0.4.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "allocator-api2",
  "defmt",
  "document-features",
  "embassy-executor",
- "embassy-sync 0.8.0",
+ "embassy-sync",
  "embassy-time-driver",
  "embassy-time-queue-utils",
  "esp-alloc",
@@ -1570,15 +1530,12 @@ dependencies = [
 [[package]]
 name = "esp-sync"
 version = "0.3.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
- "embassy-sync 0.6.2",
- "embassy-sync 0.7.2",
- "embassy-sync 0.8.0",
+ "embassy-sync",
  "esp-metadata-generated",
  "riscv",
- "xtensa-lx",
 ]
 
 [[package]]
@@ -1672,7 +1629,7 @@ dependencies = [
 [[package]]
 name = "esp32"
 version = "0.42.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1689,7 +1646,7 @@ dependencies = [
  "embassy-executor",
  "embassy-futures",
  "embassy-net",
- "embassy-sync 0.8.0",
+ "embassy-sync",
  "embassy-time",
  "embedded-io-async 0.7.0",
  "embedded-storage",
@@ -1699,12 +1656,11 @@ dependencies = [
  "esp-bootloader-esp-idf",
  "esp-hal",
  "esp-hal-ota",
- "esp-hal-smartled",
  "esp-println",
  "esp-radio",
  "esp-rtos",
  "futures",
- "heapless 0.9.3",
+ "heapless",
  "log",
  "mai-coap",
  "mbedtls-rs",
@@ -1729,7 +1685,7 @@ dependencies = [
 [[package]]
 name = "esp32c2"
 version = "0.31.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1737,7 +1693,7 @@ dependencies = [
 [[package]]
 name = "esp32c3"
 version = "0.34.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1745,7 +1701,7 @@ dependencies = [
 [[package]]
 name = "esp32c5"
 version = "0.4.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1762,7 +1718,7 @@ dependencies = [
 [[package]]
 name = "esp32c6"
 version = "0.25.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1770,7 +1726,7 @@ dependencies = [
 [[package]]
 name = "esp32c61"
 version = "0.5.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1778,7 +1734,7 @@ dependencies = [
 [[package]]
 name = "esp32h2"
 version = "0.21.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1786,7 +1742,7 @@ dependencies = [
 [[package]]
 name = "esp32h4"
 version = "0.1.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1794,7 +1750,7 @@ dependencies = [
 [[package]]
 name = "esp32p4"
 version = "0.4.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "critical-section",
  "vcell",
@@ -1803,7 +1759,7 @@ dependencies = [
 [[package]]
 name = "esp32s2"
 version = "0.33.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1811,7 +1767,7 @@ dependencies = [
 [[package]]
 name = "esp32s3"
 version = "0.37.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "vcell",
 ]
@@ -1819,7 +1775,7 @@ dependencies = [
 [[package]]
 name = "esp32s31"
 version = "0.3.0"
-source = "git+https://github.com/esp-rs/esp-pacs.git?rev=61f9678#61f9678dd039f76d692aac19f42be8c0bf0457e7"
+source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
 dependencies = [
  "critical-section",
  "vcell",
@@ -2038,6 +1994,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ghash"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2eecf2d5dc9b66b732b97707a0210906b1d30523eb773193ab777c0c84b3e8d5"
+dependencies = [
+ "polyval",
+ "zeroize",
+]
+
+[[package]]
 name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2148,16 +2114,6 @@ dependencies = [
  "serde",
  "serde_json",
  "uuid",
-]
-
-[[package]]
-name = "heapless"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bfb9eb618601c89945a70e254898da93b13be0388091d42117462b265bb3fad"
-dependencies = [
- "hash32 0.3.1",
- "stable_deref_trait",
 ]
 
 [[package]]
@@ -2506,7 +2462,7 @@ dependencies = [
  "digest 0.10.7",
  "embassy-net",
  "embassy-time",
- "heapless 0.9.3",
+ "heapless",
  "hkdf",
  "lakers",
  "nix 0.32.0",
@@ -2589,7 +2545,7 @@ checksum = "593368fcf9a07acc76d406154774b6ab23747966b501ce8a7cc6a92c36f217f9"
 dependencies = [
  "embassy-time",
  "embedded-io-async 0.7.0",
- "heapless 0.9.3",
+ "heapless",
  "num_enum",
  "serde",
  "thiserror 2.0.21",
@@ -2744,7 +2700,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "182eab3e1cd9cdc0ecf1ce3342d9844f3dc7d098f0694569bfdf327b612d69fd"
 dependencies = [
- "heapless 0.9.3",
+ "heapless",
 ]
 
 [[package]]
@@ -2766,10 +2722,10 @@ source = "git+https://github.com/esp-rs/openthread?rev=679dc18cc50d5015244e32c98
 dependencies = [
  "bitflags 2.13.2",
  "embassy-futures",
- "embassy-sync 0.8.0",
+ "embassy-sync",
  "embassy-time",
  "esp-radio",
- "heapless 0.9.3",
+ "heapless",
  "openthread-sys",
  "rand_core 0.10.1",
  "scopeguard",
@@ -2841,6 +2797,18 @@ dependencies = [
  "pin-project-lite",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "polyval"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0fa31d631f2b2cb2a544d0aa321ce847a94764d701ca2becc411138b93d49cd"
+dependencies = [
+ "cpubits",
+ "cpufeatures",
+ "universal-hash",
+ "zeroize",
 ]
 
 [[package]]
@@ -3227,7 +3195,7 @@ version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d51e6795fbc00a1b26d78c7a0dbda143215d9dd0ee27c8a63ae0e1ccd6b83706"
 dependencies = [
- "heapless 0.9.3",
+ "heapless",
  "ryu",
  "serde",
 ]
@@ -3764,6 +3732,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
+name = "universal-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
+dependencies = [
+ "crypto-common 0.2.2",
+ "ctutils",
+]
+
+[[package]]
 name = "unsafe-libyaml"
 version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4145,7 +4123,7 @@ dependencies = [
  "byteorder",
  "critical-section",
  "document-features",
- "heapless 0.9.3",
+ "heapless",
  "log",
  "xarxa-driver",
 ]
@@ -4161,7 +4139,7 @@ dependencies = [
 [[package]]
 name = "xtensa-lx"
 version = "0.13.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "critical-section",
 ]
@@ -4169,7 +4147,7 @@ dependencies = [
 [[package]]
 name = "xtensa-lx-rt"
 version = "0.23.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "document-features",
  "xtensa-lx",
@@ -4179,7 +4157,7 @@ dependencies = [
 [[package]]
 name = "xtensa-lx-rt-proc-macros"
 version = "0.5.0"
-source = "git+https://github.com/snabb/esp-hal?rev=a7cfb84d1#a7cfb84d1e6bd295f04b4cb32c365fe6a6a93575"
+source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460fcec05d0a2b5#35fd10c005c7f10751749bfe7460fcec05d0a2b5"
 dependencies = [
  "proc-macro2",
  "quote",

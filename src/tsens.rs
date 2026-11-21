@@ -5,7 +5,7 @@ use embassy_time::{Duration, Timer};
 use esp_hal::{
     efuse,
     peripherals::{I2C_ANA_MST, MODEM_LPCON, TSENS},
-    tsens::{Config, Temperature, TemperatureSensor},
+    tsens::{Config, MeasurementRange, TemperatureSensor},
 };
 
 /// Latest die temperature in °C; each control plane holds one receiver.
@@ -26,30 +26,31 @@ pub struct ChipTemp(TemperatureSensor<'static>);
 impl ChipTemp {
     pub fn new(tsens: TSENS<'static>) -> Self {
         // `ConfigError` has no variants yet.
-        let sensor = TemperatureSensor::new(tsens, Config::default())
-            .expect("temperature sensor configuration is infallible");
+        let sensor = TemperatureSensor::new(
+            tsens,
+            Config::default().with_range(MeasurementRange::Minus10To80C),
+        )
+        .expect("temperature sensor configuration is infallible");
         Self(sensor)
     }
 
     /// Die temperature in °C.
     fn read(&mut self) -> f32 {
-        // esp-hal applies no eFuse trim.
-        self.read_in_current_range().to_celsius() - efuse_correction()
+        self.read_in_current_range() - efuse_correction()
     }
 
     /// esp-hal converts with the range it selected in `new`, but the Wi-Fi PHY uses this
     /// sensor too and switches the range to suit the temperature (`tsens_dac_cal_new` in
     /// libphy). Convert with the range the reading was taken in instead.
-    fn read_in_current_range(&mut self) -> Temperature {
+    fn read_in_current_range(&mut self) -> f32 {
         loop {
             // Keeps the PHY, which runs from interrupts, away until both range reads are done.
             let (before, reading, after) =
                 critical_section::with(|_| (range_dac(), self.0.get_temperature(), range_dac()));
             if before == after {
-                return match range_offset(before) {
-                    Some(offset) => Temperature::new(reading.raw_value, offset),
-                    None => reading,
-                };
+                // The configured -10 to 80 °C range has offset zero.
+                let offset = f32::from(range_offset(before).unwrap_or(0));
+                return reading.to_uncalibrated_celsius() - offset * 27.88;
             }
             // The output needs this long to settle after a range change (ESP-IDF's figure).
             esp_hal::rom::ets_delay_us(300);
