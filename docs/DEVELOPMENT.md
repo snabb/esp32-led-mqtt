@@ -157,11 +157,11 @@ the Google chain, and the Let's Encrypt chain tested uses ECDSA certificates.
 | `src/mdns.rs` | mDNS responder |
 | `src/button.rs` | Short, double and long press handling |
 | `src/effects/` | One file per effect |
-| `src/flash.rs` | The only owner of `FlashStorage`: partition-layout check, watchdog, one flash job at a time (OTA or settings) |
+| `src/flash.rs` | Shared flash driver, partition-layout check, watchdog, and exclusive OTA or settings jobs |
 | `src/config.rs` | USB command loop, settings load and save |
-| `src/ota.rs`, `src/ota/download.rs`, `src/tls.rs` | Trial confirmation, download, shared MbedTLS client |
+| `src/ota.rs`, `src/ota/`, `src/tls.rs` | mai-ota health policy and transports, shared MbedTLS client |
 | `src/tsens.rs` | Chip temperature sampling |
-| `src/ota_protocol.rs` | Host-tested OTA command, HTTP and image checks |
+| `src/ota_http.rs` | Host-tested OTA URL and HTTP body framing |
 | `src/device_config.rs`, `src/provisioning.rs`, `src/config_store.rs` | Host-tested settings schema, USB framing and flash store |
 | `tools/provision.py` | Host side of USB provisioning |
 | `tools/coap.py` | CoAP client |
@@ -231,12 +231,10 @@ older image. So:
 
 ### Publishing images
 
-Keep published images immutable (one URL per build ID). A public manifest can
-include the image URL, build ID, hardware profile, size, CRC32 and SHA-256, and
-an `ota_command` object with exactly the
-[command fields](OTA.md#send-an-update). Upload the image first and the
-manifest last. Don't put an image that hasn't been tested on hardware behind a
-"latest" pointer. Build-ID timestamp ordering doesn't prevent downgrades.
+Keep published images immutable, with one HTTPS URL per build ID. Use the
+published URL as the MQTT update payload and wait for the device to report the
+expected `running_build` at `ready`. Only point a live update at an image that
+has been tested on hardware.
 
 ## Hardware test status
 

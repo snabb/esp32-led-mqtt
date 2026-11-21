@@ -3,16 +3,14 @@
 use core::{mem::MaybeUninit, sync::atomic::Ordering};
 
 use crate::flash::FlashStorage;
-use embassy_futures::select::{Either, Either4, select, select4};
+use embassy_futures::select::{Either4, select4};
 use embassy_net::{iface::Iface, udp::UdpSocket, wire::ListenSocketAddr};
 use embassy_time::{Instant, Timer};
 use esp_hal::{ecc::EllipticCurve, rng::Trng, sha::Sha256Context};
-use esp_hal_ota::Ota;
 use esp32_led_mqtt::{
     coap_api::{
-        ApiEndpoint, ApiRouter, ApiShared, Authenticated, Busy, ClientKeys, ClientList,
-        DATAGRAM_BYTES, Device, Info, POLICY, PORT, PendingManifest, Resources, UploadAccess,
-        resource,
+        ApiEndpoint, ApiRouter, ApiShared, Authenticated, Busy, COMMANDS, ClientKeys, ClientList,
+        DATAGRAM_BYTES, Device, Info, POLICY, PORT, Resources, resource,
     },
     coap_crypto::{AcceleratedCrypto, Accelerator},
     coap_keys,
@@ -30,11 +28,9 @@ use mai_coap::{
 use zeroize::Zeroizing;
 
 use crate::{
-    flash::{self, Job, Lease, UploadEvent},
+    flash::{self, Job},
     identity::DeviceIdentity,
-    light_state, log_sink,
-    ota::{self, FlashAccess, UpdateSlot},
-    tsens,
+    light_state, log_sink, ota, tsens,
 };
 
 static CLIENT_KEYS: ClientKeys = ClientKeys::new();
@@ -134,43 +130,9 @@ fn queue(job: impl FnOnce() -> Job) -> Result<(), Busy> {
     Ok(())
 }
 
-/// Hands the flash to firmware uploads.
-struct FlashUpload;
-
-impl UploadAccess for FlashUpload {
-    type Target = UpdateSlot<Lease>;
-    // `main` starts its work queue in every build with CoAP.
-    type Hash = Sha256Context;
-
-    fn allow_alternate_image(&self) -> bool {
-        crate::config::alternate_profile_saved()
-    }
-
-    fn acquire(&mut self) -> Option<Self::Target> {
-        let lease = flash::try_lease()?;
-        match Ota::new(FlashAccess(lease)) {
-            Ok(ota) => Some(UpdateSlot(ota)),
-            Err(_) => {
-                warn!("Could not read the partition table for an upload");
-                flash::UPLOAD_EVENT.signal(UploadEvent::Finished { reboot: false });
-                None
-            }
-        }
-    }
-    fn status(&mut self, state: &str, detail: &str, percent: u8) {
-        ota::status(state, detail, percent);
-    }
-    fn progress(&mut self) {
-        flash::UPLOAD_EVENT.signal(UploadEvent::Progress);
-    }
-    fn finished(&mut self, activated: bool) {
-        flash::UPLOAD_EVENT.signal(UploadEvent::Finished { reboot: activated });
-    }
-}
-
 /// Saves the client list and applies it to the next handshake. A failed save may still have
 /// committed, so reboot to whatever is stored: a removed key must not stay usable.
-pub async fn save_clients(flash: &mut FlashStorage, clients: ClientList) {
+pub async fn save_clients(flash: &mut FlashStorage<'_>, clients: ClientList) {
     if crate::config::save_clients(flash, &clients).await {
         CLIENT_KEYS.load(&clients);
     } else {
@@ -250,16 +212,13 @@ impl Device for HardwareDevice {
     fn reboot(&self) -> Result<(), Busy> {
         queue(|| Job::Reboot)
     }
-    fn upload_enabled(&self) -> bool {
-        ota::rollback_enabled()
-    }
     fn authenticated(&self) {
         ota::COAP_AUTHENTICATED.store(true, Ordering::Release);
     }
 }
 
 /// Tells observers when a resource changes. Runs for as long as the server.
-async fn notify_changes(handle: mai_coap::endpoint::Handle<'_, DATAGRAM_BYTES, 0>) -> ! {
+async fn notify_changes(handle: mai_coap::endpoint::Handle<'_, DATAGRAM_BYTES, COMMANDS>) -> ! {
     let mut light = light_state::LIGHT_STATE_CHANGED
         .dyn_receiver()
         .expect("receiver capacity");
@@ -334,10 +293,20 @@ pub async fn task(
         name: &identity.slug,
         settings,
     };
-    let manifest = PendingManifest::new();
-    let mut resources = Resources::new(&device, &CLIENT_KEYS, &manifest, FlashUpload);
+    let upload_queue = mai_ota::coap::Queue::new();
+    let mut firmware = mai_ota::coap::Resource::with(&upload_queue, ota::PROJECT, ota::VERSION);
+    let mut resources = Resources::new(&device, &CLIENT_KEYS);
     let mut router = ApiRouter::new(&POLICY);
     resources.register(&mut router).expect("router capacity");
+    if ota::rollback_enabled() {
+        router
+            .route(
+                "/fw",
+                &[mai_coap::codec::Code::GET, mai_coap::codec::Code::PUT],
+                &mut firmware,
+            )
+            .expect("router capacity");
+    }
     let mut application = Authenticated {
         device: &device,
         router,
@@ -350,15 +319,23 @@ pub async fn task(
     };
     info!("CoAP serving on port {}", PORT);
 
-    let notifier = notify_changes(shared.handle());
-    let mut notifier = core::pin::pin!(notifier);
-    loop {
-        let server = endpoint.run(&mut transport, &EmbassyClock, &mut application, &POLICY);
-        match select(server, notifier.as_mut()).await {
-            Either::First(Err(RunError::Transport(_))) => warn!("CoAP socket failed, restarting"),
-            Either::First(_) => warn!("CoAP endpoint stopped, restarting"),
+    let server = async {
+        loop {
+            match endpoint
+                .run(&mut transport, &EmbassyClock, &mut application, &POLICY)
+                .await
+            {
+                Err(RunError::Transport(_)) => warn!("CoAP socket failed, restarting"),
+                _ => warn!("CoAP endpoint stopped, restarting"),
+            }
+            Timer::after_secs(1).await;
         }
-        // Keeps its state, so running it again resumes where it stopped.
-        Timer::after_secs(1).await;
-    }
+    };
+    let worker = mai_ota::coap::worker(
+        &upload_queue,
+        shared.handle(),
+        &EmbassyClock,
+        ota::CoapUpload::default(),
+    );
+    embassy_futures::join::join3(server, worker, notify_changes(shared.handle())).await;
 }

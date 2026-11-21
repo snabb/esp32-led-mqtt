@@ -79,7 +79,7 @@ include!(concat!(env!("OUT_DIR"), "/hardware.rs"));
 #[cfg(feature = "wifi")]
 static PACKET_POOL: StaticPool<1536, 16, 4> = StaticPool::new();
 
-// The OTA manifest must match the version embedded in the app descriptor.
+// Transport clients use the embedded version to identify the running build.
 esp_bootloader_esp_idf::esp_app_desc!(
     env!("FIRMWARE_BUILD_ID"),
     env!("FIRMWARE_APP_PROJECT"),
@@ -135,7 +135,7 @@ async fn main(spawner: Spawner) -> ! {
     spawner.spawn(config::usb_task(usb_rx).unwrap());
     let (mut flash, layout) = flash::open(peripherals.FLASH);
     let loaded = match layout {
-        Ok(()) => config::load(&mut flash).await,
+        Ok(()) => config::load(&mut flash::settings_storage(&mut flash)).await,
         Err(reason) => Err(reason),
     };
     let device_config = match loaded {
@@ -256,7 +256,7 @@ async fn main(spawner: Spawner) -> ! {
     spawner.spawn(
         flash::task(
             network,
-            flash,
+            mk_static!(flash::SharedFlash, flash::SharedFlash::new(flash)),
             timg0.wdt,
             layout,
             download_context,

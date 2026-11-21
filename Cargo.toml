@@ -29,18 +29,18 @@ thread = [
   "esp-alloc/compat",
 ]
 heap-stats = ["esp-alloc/internal-heap-stats"]
-coap = ["dep:mai-coap", "dep:rand_core", "dep:zeroize", "embassy-net/udp", "_control"]
+coap = ["dep:mai-coap", "mai-ota/coap", "dep:rand_core", "dep:zeroize", "embassy-net/udp", "_control"]
 mdns = ["dep:edge-mdns", "embassy-net/multicast", "embassy-net/udp"]
 mqtt = ["dep:minimq", "_control"]
 # Implied by any remote control plane: OTA downloads, TLS and the temperature sampler.
 _control = ["dep:mbedtls-rs", "dep:time"]
 
 [dependencies]
+mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "7b2ab711801a3d82f21c30311020ec9980299afe" }
 smart-leds = "0.4.0"
 heapless = { version = "0.9.3", features = ["serde"] }
 serde = { version = "1.0.229", default-features = false, features = ["derive"] }
 serde-json-core = "0.7.0"
-digest = { version = "0.11.3", default-features = false }
 sequential-storage = "8.0.2"
 embedded-storage = "0.3.2"
 embedded-storage-async = "0.4.2"
@@ -83,7 +83,7 @@ esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c6", "log-04"] }
 esp-hal = { version = "1.2.0", features = ["esp32c6", "log-04", "unstable"] }
 esp-println = { version = "0.18.0", features = ["esp32c6", "log-04"] }
 esp-radio   = { version = "1.0.0-beta.1", features = ["esp32c6", "log-04", "unstable"] }
-esp-hal-ota = { version = "0.7.2", features = ["esp32c6"] }
+mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "7b2ab711801a3d82f21c30311020ec9980299afe", features = ["esp32c6", "log"] }
 embedded-io-async = "0.7.0"
 embassy-embedded-hal = "0.6.0"
 mbedtls-rs = { git = "https://github.com/snabb/mbedtls-rs", rev = "42601bd06", default-features = false, features = ["tls", "esp32c6", "hook-wall-clock", "ssl-out-content-len-2048"], optional = true }
@@ -108,7 +108,6 @@ static_cell = "2.1.1"
 
 [dev-dependencies]
 futures = { version = "0.3.34", features = ["executor"] }
-sha2 = { version = "0.11.1", default-features = false }
 
 [target.'cfg(not(target_arch = "riscv32"))'.dev-dependencies]
 async-io = "2.6.0"

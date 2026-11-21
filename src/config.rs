@@ -76,7 +76,7 @@ fn update_alternate_profile(config: Option<&DeviceConfig>) {
 }
 
 #[cfg(feature = "coap")]
-pub async fn save_stored_config(flash: &mut FlashStorage, mut config: DeviceConfig) {
+pub async fn save_stored_config(flash: &mut FlashStorage<'_>, mut config: DeviceConfig) {
     let previous = stored_config_status().1;
     // A failed write may have committed. Require a verified read before allowing a radio switch.
     update_alternate_profile(None);
@@ -131,7 +131,7 @@ pub fn device_credential() -> device_config::CoapCredential {
 /// saved. If not, the write may still have committed.
 #[cfg(feature = "coap")]
 pub async fn save_clients(
-    flash: &mut FlashStorage,
+    flash: &mut FlashStorage<'_>,
     clients: &esp32_led_mqtt::coap_api::ClientList,
 ) -> bool {
     let mut storage = YieldingAsync::new(BlockingAsync::new(flash));
@@ -169,7 +169,7 @@ fn device_credential_fields() -> &'static str {
 }
 
 /// Requires a partition table already checked by `flash::check_partition_table`.
-pub async fn load(flash: &mut FlashStorage) -> Result<Option<DeviceConfig>, &'static str> {
+pub async fn load(flash: &mut FlashStorage<'_>) -> Result<Option<DeviceConfig>, &'static str> {
     let mut storage = YieldingAsync::new(BlockingAsync::new(flash));
     let result = config_store::load(&mut storage, device_config::PARTITION)
         .await
@@ -268,7 +268,7 @@ fn provide_device_key(mut config: DeviceConfig) -> Result<DeviceConfig, config_s
 
 /// Persists a USB write command and reports the result. The caller must reboot
 /// afterwards, even after an error.
-pub async fn handle(flash: &mut FlashStorage, command: Command) {
+pub async fn handle(flash: &mut FlashStorage<'_>, command: Command) {
     let mut storage = YieldingAsync::new(BlockingAsync::new(flash));
     let range = device_config::PARTITION;
     let (id, result) = match command {

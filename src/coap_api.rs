@@ -11,11 +11,9 @@ use core::{
 };
 
 use critical_section::Mutex;
-use digest::Digest;
 use heapless::{String, Vec};
 use mai_coap::{
     Error,
-    block::{BodyKey, UploadSink},
     codec::{Code, ContentFormat, OptionNumber},
     delegate_application,
     edhoc::{CredentialId, CredentialStore, TrustedPeer, endpoint::Edhoc},
@@ -34,7 +32,6 @@ use crate::{
         parse_variation,
     },
     log_buffer::LogRead,
-    ota_protocol::{ImageTarget, ImageWriter, Manifest, SLOT_SIZE},
 };
 
 pub const PORT: u16 = 5683;
@@ -55,8 +52,9 @@ const DEDUP_ENTRIES: usize = 16;
 const OBSERVERS: usize = 4;
 const CACHED_REPLIES: usize = 4;
 const SEND_QUEUE: usize = 4;
-/// `Handle::notify` needs no command slots, and the device starts no requests.
-const COMMANDS: usize = 0;
+/// The firmware worker sends deferred Block1 replies through the endpoint's command queue.
+pub const COMMANDS: usize = 2;
+const DEFERRED: usize = 2;
 /// A protected Block1 upload holds its security context, so each upload needs a lease.
 const BODY_CONTEXTS: usize = UPLOADS;
 /// An upload stalled this long ends, so that the flash becomes available again.
@@ -88,7 +86,7 @@ pub type ApiEndpoint<'a, 'k, C> = Endpoint<
     CACHED_REPLIES,
     SEND_QUEUE,
     COMMANDS,
-    0,
+    DEFERRED,
     BODY_CONTEXTS,
     PACKETS,
 >;
@@ -260,153 +258,8 @@ pub trait Device {
     fn reboot(&self) -> Result<(), Busy>;
     /// Whether an uploaded image could be activated: a rollback bootloader must be there
     /// to catch one that doesn't work.
-    fn upload_enabled(&self) -> bool;
     /// A request passed authentication, which an OTA trial counts as proof of health.
     fn authenticated(&self);
-}
-
-/// What a firmware upload needs from the firmware.
-pub trait UploadAccess {
-    type Target: ImageTarget;
-    /// SHA-256, called from the endpoint driver.
-    type Hash: Digest;
-    /// Exclusive use of the flash, or `None` if something else is using it.
-    fn acquire(&mut self) -> Option<Self::Target>;
-    /// A verified destination radio profile permits switching the next boot.
-    fn allow_alternate_image(&self) -> bool {
-        false
-    }
-    /// Publishes an OTA status.
-    fn status(&mut self, state: &str, detail: &str, percent: u8);
-    /// A block was stored, so the upload hasn't hung.
-    fn progress(&mut self);
-    /// The upload ended and any `Target` has been dropped. `activated` means a reboot into
-    /// the new image is due.
-    fn finished(&mut self, activated: bool);
-}
-
-/// The manifest of the upload that comes next.
-pub struct PendingManifest(Mutex<RefCell<Option<Manifest>>>);
-
-impl PendingManifest {
-    pub const fn new() -> Self {
-        Self(Mutex::new(RefCell::new(None)))
-    }
-    fn set(&self, manifest: Option<Manifest>) {
-        critical_section::with(|cs| *self.0.borrow_ref_mut(cs) = manifest);
-    }
-    fn take(&self) -> Option<Manifest> {
-        critical_section::with(|cs| self.0.borrow_ref_mut(cs).take())
-    }
-}
-
-impl Default for PendingManifest {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-struct Upload<T, H> {
-    writer: ImageWriter<H>,
-    target: T,
-    last_percent: u8,
-}
-
-/// `/firmware/image`. Runs on the endpoint driver, but flash calls would stall everything
-/// sharing the executor wherever they ran, and this keeps replies piggybacked.
-struct FirmwareUpload<'d, A: UploadAccess> {
-    access: A,
-    manifest: &'d PendingManifest,
-    upload: Option<Upload<A::Target, A::Hash>>,
-    /// A failed write has said why, which the abort following it shouldn't overwrite.
-    failure_reported: bool,
-}
-
-impl<A: UploadAccess> FirmwareUpload<'_, A> {
-    fn end(&mut self, failure: Option<&str>) {
-        if let Some(upload) = self.upload.take() {
-            // The flash must be free before the job slot is.
-            drop(upload);
-            if let Some(reason) = failure {
-                self.access.status("failed", reason, 0);
-            }
-            self.access.finished(false);
-        }
-    }
-}
-
-/// The client caused this, so it's told; the status says exactly what happened.
-fn rejected_image() -> Error {
-    Error::Response(Code::BAD_REQUEST)
-}
-
-impl<A: UploadAccess> UploadSink for FirmwareUpload<'_, A> {
-    fn begin(&mut self, _: &BodyKey, size: Option<u64>) -> Result<(), Error> {
-        self.end(Some("restarted"));
-        self.failure_reported = false;
-        let manifest = self
-            .manifest
-            .take()
-            .ok_or(Error::Response(Code::PRECONDITION_FAILED))?;
-        if size.is_some_and(|size| size != u64::from(manifest.size)) {
-            return Err(rejected_image());
-        }
-        let Some(target) = self.access.acquire() else {
-            // It stays valid for when the flash is free.
-            self.manifest.set(Some(manifest));
-            return Err(Error::Capacity);
-        };
-        self.upload = Some(Upload {
-            writer: ImageWriter::new(&manifest)
-                .with_radio_switch(self.access.allow_alternate_image()),
-            target,
-            last_percent: 0,
-        });
-        self.access.status("uploading", "", 0);
-        Ok(())
-    }
-
-    fn write(&mut self, _: usize, bytes: &[u8]) -> Result<(), Error> {
-        let upload = self.upload.as_mut().ok_or(Error::Malformed)?;
-        if let Err(error) = upload.writer.push(&mut upload.target, bytes) {
-            self.access.status("failed", error.reason(), 0);
-            self.failure_reported = true;
-            return Err(rejected_image());
-        }
-        let percent = upload.writer.percent();
-        if percent / 10 != upload.last_percent / 10 {
-            upload.last_percent = percent;
-            self.access.status("uploading", "", percent);
-        }
-        self.access.progress();
-        Ok(())
-    }
-
-    fn commit(&mut self) -> Result<(), Error> {
-        let Upload {
-            writer, mut target, ..
-        } = self.upload.take().ok_or(Error::Malformed)?;
-        self.access.status("verifying", "flash_readback", 100);
-        let result = writer.finish(&mut target);
-        drop(target);
-        match result {
-            Ok(()) => {
-                self.access.status("rebooting", "verified", 100);
-                self.access.finished(true);
-                Ok(())
-            }
-            Err(error) => {
-                self.access.status("failed", error.reason(), 0);
-                self.access.finished(false);
-                Err(rejected_image())
-            }
-        }
-    }
-
-    fn abort(&mut self) {
-        let failure = (!self.failure_reported).then_some("abandoned");
-        self.end(failure);
-    }
 }
 
 /// Flash is taken by another job, such as an update in progress.
@@ -415,7 +268,7 @@ pub struct Busy;
 
 pub type ClientList = Vec<CoapCredential, { device_config::MAX_COAP_CLIENTS }>;
 
-/// The settings as `GET /config` shows them. Passwords and the device key stay out.
+/// The settings as `GET /config` shows them.
 #[derive(Serialize)]
 struct ConfigSummary<'a> {
     schema: u16,
@@ -452,13 +305,11 @@ enum Kind {
     StoredConfig,
     Clients,
     Reboot,
-    FirmwareManifest,
 }
 
 struct Handler<'d, D> {
     device: &'d D,
     keys: &'d ClientKeys,
-    manifest: &'d PendingManifest,
     kind: Kind,
 }
 
@@ -676,19 +527,6 @@ impl<D: Device> Application<DATAGRAM_BYTES> for Handler<'_, D> {
                     reply(response, CONTENT_JSON, list.as_bytes())
                 }
             },
-            Kind::FirmwareManifest => {
-                if !self.device.upload_enabled() {
-                    return refuse(response, Code::UNAVAILABLE, "unavailable");
-                }
-                let Ok(manifest) = Manifest::parse(request.payload()) else {
-                    return refuse(response, Code::BAD_REQUEST, "invalid_command");
-                };
-                if manifest.build == env!("FIRMWARE_BUILD_ID") {
-                    return refuse(response, Code::BAD_REQUEST, "already_running");
-                }
-                self.manifest.set(Some(manifest));
-                changed(response)
-            }
             Kind::Reboot => match self.device.reboot() {
                 Ok(()) => changed(response),
                 Err(Busy) => busy(response),
@@ -752,7 +590,6 @@ const CONFIG_JSON_BYTES: usize = 1000;
 
 const READ: &[Code] = &[Code::GET];
 const WRITE: &[Code] = &[Code::POST];
-const PUT: &[Code] = &[Code::PUT];
 const CLIENTS: &[Code] = &[Code::GET, Code::POST, Code::DELETE];
 const READ_WRITE: &[Code] = &[Code::GET, Code::PUT];
 const JSON_OBSERVABLE: &[(&str, Option<&str>)] = &[("ct", Some("50")), ("obs", None)];
@@ -760,7 +597,7 @@ const TEXT_OBSERVABLE: &[(&str, Option<&str>)] = &[("ct", Some("0")), ("obs", No
 const JSON: &[(&str, Option<&str>)] = &[("ct", Some("50"))];
 
 /// Storage for the resources, which the router borrows.
-pub struct Resources<'d, D, A: UploadAccess> {
+pub struct Resources<'d, D> {
     light: Handler<'d, D>,
     speed: Handler<'d, D>,
     variation: Handler<'d, D>,
@@ -773,24 +610,12 @@ pub struct Resources<'d, D, A: UploadAccess> {
     stored_config: Handler<'d, D>,
     clients: Handler<'d, D>,
     reboot: Handler<'d, D>,
-    firmware_manifest: Handler<'d, D>,
-    firmware_image: FirmwareUpload<'d, A>,
     effects: EffectList,
 }
 
-impl<'d, D: Device, A: UploadAccess> Resources<'d, D, A> {
-    pub fn new(
-        device: &'d D,
-        keys: &'d ClientKeys,
-        manifest: &'d PendingManifest,
-        access: A,
-    ) -> Self {
-        let handler = |kind| Handler {
-            device,
-            keys,
-            manifest,
-            kind,
-        };
+impl<'d, D: Device> Resources<'d, D> {
+    pub fn new(device: &'d D, keys: &'d ClientKeys) -> Self {
+        let handler = |kind| Handler { device, keys, kind };
         Self {
             light: handler(Kind::Light),
             speed: handler(Kind::Speed),
@@ -804,13 +629,6 @@ impl<'d, D: Device, A: UploadAccess> Resources<'d, D, A> {
             stored_config: handler(Kind::StoredConfig),
             clients: handler(Kind::Clients),
             reboot: handler(Kind::Reboot),
-            firmware_manifest: handler(Kind::FirmwareManifest),
-            firmware_image: FirmwareUpload {
-                access,
-                manifest,
-                upload: None,
-                failure_reported: false,
-            },
             effects: EffectList,
         }
     }
@@ -828,13 +646,6 @@ impl<'d, D: Device, A: UploadAccess> Resources<'d, D, A> {
         router.buffered_upload("/config/stored", READ_WRITE, &mut self.stored_config)?;
         router.route("/coap/clients", CLIENTS, &mut self.clients)?;
         router.route("/reboot", WRITE, &mut self.reboot)?;
-        router.route("/firmware/manifest", PUT, &mut self.firmware_manifest)?;
-        router.streaming_upload(
-            "/firmware/image",
-            PUT,
-            SLOT_SIZE as usize,
-            &mut self.firmware_image,
-        )?;
         router.set_upload_timeout(UPLOAD_TIMEOUT_MS)?;
         router.representation("/effects", &mut self.effects)?;
 

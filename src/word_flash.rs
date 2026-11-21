@@ -1,21 +1,12 @@
-//! Byte-level `embedded-storage` access over a flash driver that reads and programs whole
-//! 32-bit words, as esp-hal's `Flash` does.
-//!
-//! `ReadStorage`/`Storage` take any offset and length; `Storage::write` erases and rewrites
-//! each touched sector, so it doesn't need erased flash. `ReadNorFlash`/`NorFlash` require
-//! word-aligned access and erased flash for writes, as their contract says.
+//! Byte-slice NOR flash access over a driver that reads and programs whole 32-bit words.
 
-use embedded_storage::{
-    ReadStorage, Storage,
-    nor_flash::{
-        ErrorType, NorFlash, NorFlashError, NorFlashErrorKind, ReadNorFlash, check_erase,
-        check_read, check_write,
-    },
+use embedded_storage::nor_flash::{
+    ErrorType, NorFlash, NorFlashError, NorFlashErrorKind, ReadNorFlash, check_erase, check_read,
+    check_write,
 };
 
 pub const WORD_SIZE: u32 = 4;
 pub const SECTOR_SIZE: u32 = 4096;
-const SECTOR_WORDS: usize = (SECTOR_SIZE / WORD_SIZE) as usize;
 /// Words staged per driver call outside sector rewrites, to keep stack use small.
 const CHUNK_WORDS: usize = 64;
 
@@ -112,42 +103,10 @@ impl<F: WordFlash> ByteFlash<F> {
         }
         Ok(())
     }
-
-    /// Writes any range by erasing and rewriting each touched sector.
-    pub fn rewrite_bytes(&mut self, offset: u32, bytes: &[u8]) -> Result<(), Error<F::Error>> {
-        self.check_bounds(offset, bytes.len())?;
-        let mut sector = [0u32; SECTOR_WORDS];
-        let mut position = offset;
-        let mut bytes = bytes;
-        while !bytes.is_empty() {
-            let start = position - position % SECTOR_SIZE;
-            let skip = (position - start) as usize;
-            let len = bytes.len().min(SECTOR_SIZE as usize - skip);
-            self.0
-                .read_words(start, &mut sector)
-                .map_err(Error::Flash)?;
-            for (index, &byte) in bytes[..len].iter().enumerate() {
-                set_byte(&mut sector, skip + index, byte);
-            }
-            self.0
-                .erase_sectors(start, start + SECTOR_SIZE)
-                .map_err(Error::Flash)?;
-            self.0.write_words(start, &sector).map_err(Error::Flash)?;
-            position += len as u32;
-            bytes = &bytes[len..];
-        }
-        Ok(())
-    }
 }
 
 fn byte_at(words: &[u32], index: usize) -> u8 {
     words[index / 4].to_le_bytes()[index % 4]
-}
-
-fn set_byte(words: &mut [u32], index: usize, byte: u8) {
-    let mut bytes = words[index / 4].to_le_bytes();
-    bytes[index % 4] = byte;
-    words[index / 4] = u32::from_le_bytes(bytes);
 }
 
 impl<F: WordFlash> ErrorType for ByteFlash<F> {
@@ -179,24 +138,6 @@ impl<F: WordFlash> NorFlash for ByteFlash<F> {
     fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), <Self as ErrorType>::Error> {
         check_write(self, offset, bytes.len())?;
         self.write_aligned(offset, bytes)
-    }
-}
-
-impl<F: WordFlash> ReadStorage for ByteFlash<F> {
-    type Error = Error<F::Error>;
-
-    fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), Self::Error> {
-        self.read_bytes(offset, bytes)
-    }
-
-    fn capacity(&self) -> usize {
-        self.0.capacity() as usize
-    }
-}
-
-impl<F: WordFlash> Storage for ByteFlash<F> {
-    fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), Self::Error> {
-        self.rewrite_bytes(offset, bytes)
     }
 }
 
@@ -263,25 +204,6 @@ mod tests {
             flash.read_bytes(CAPACITY - 1, &mut [0; 2]),
             Err(Error::OutOfBounds)
         );
-    }
-
-    #[test]
-    fn rewrite_keeps_the_rest_of_each_sector() {
-        let mut flash = ByteFlash(MockFlash::new());
-        let data: Vec<u8> = (0..5000).map(|i| (i * 7) as u8).collect();
-        let offset = SECTOR_SIZE - 3;
-        Storage::write(&mut flash, offset, &data).unwrap();
-        let mut all = vec![0; CAPACITY as usize];
-        flash.read_bytes(0, &mut all).unwrap();
-        for (at, &byte) in all.iter().enumerate() {
-            let at = at as u32;
-            let expected = if (offset..offset + data.len() as u32).contains(&at) {
-                data[(at - offset) as usize]
-            } else {
-                at as u8
-            };
-            assert_eq!(byte, expected, "byte {at}");
-        }
     }
 
     #[test]

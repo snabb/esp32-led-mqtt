@@ -922,6 +922,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "embassy-boot"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73bfc955c9238df2ce9fecc6f18a64b13ecaa41a3cd42d940a09f304765d10db"
+dependencies = [
+ "digest 0.10.7",
+ "document-features",
+ "embassy-embedded-hal",
+ "embassy-sync",
+ "embedded-storage",
+ "embedded-storage-async",
+ "log",
+ "signature",
+]
+
+[[package]]
 name = "embassy-embedded-hal"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1318,7 +1334,7 @@ dependencies = [
  "esp32c2",
  "esp32c3",
  "esp32c5",
- "esp32c6 0.25.0",
+ "esp32c6",
  "esp32c61",
  "esp32h2",
  "esp32h4",
@@ -1343,17 +1359,6 @@ dependencies = [
  "ufmt-write",
  "xtensa-lx",
  "xtensa-lx-rt",
-]
-
-[[package]]
-name = "esp-hal-ota"
-version = "0.7.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6978d1aeb37e6bf33dda15d98744b769ad140364f4fba02f6789ccf067c9666c"
-dependencies = [
- "embedded-storage",
- "esp-rom-sys",
- "esp32c6 0.24.0",
 ]
 
 [[package]]
@@ -1408,7 +1413,7 @@ dependencies = [
  "esp-metadata-generated",
  "esp-sync",
  "esp-wifi-sys-esp32c6",
- "esp32c6 0.25.0",
+ "esp32c6",
  "log",
 ]
 
@@ -1460,7 +1465,7 @@ dependencies = [
  "esp-wifi-sys-esp32s2",
  "esp-wifi-sys-esp32s3",
  "esp-wifi-sys-esp32s31",
- "esp32c6 0.25.0",
+ "esp32c6",
  "ieee802154",
  "instability",
  "log",
@@ -1497,7 +1502,7 @@ source = "git+https://github.com/snabb/esp-hal?rev=35fd10c005c7f10751749bfe7460f
 dependencies = [
  "document-features",
  "esp-metadata-generated",
- "esp32c6 0.25.0",
+ "esp32c6",
 ]
 
 [[package]]
@@ -1640,7 +1645,6 @@ version = "0.1.0"
 dependencies = [
  "async-io",
  "critical-section",
- "digest 0.11.3",
  "edge-mdns",
  "embassy-embedded-hal",
  "embassy-executor",
@@ -1655,7 +1659,6 @@ dependencies = [
  "esp-backtrace",
  "esp-bootloader-esp-idf",
  "esp-hal",
- "esp-hal-ota",
  "esp-println",
  "esp-radio",
  "esp-rtos",
@@ -1663,6 +1666,7 @@ dependencies = [
  "heapless",
  "log",
  "mai-coap",
+ "mai-ota",
  "mbedtls-rs",
  "mbedtls-rs-sys",
  "minimq",
@@ -1702,15 +1706,6 @@ dependencies = [
 name = "esp32c5"
 version = "0.4.0"
 source = "git+https://github.com/esp-rs/esp-pacs.git?rev=7d2c8e0#7d2c8e06ea75cc6eeb9166ba7ba341894dc071f4"
-dependencies = [
- "vcell",
-]
-
-[[package]]
-name = "esp32c6"
-version = "0.24.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a207a5d6886ca89b4f220606dcf3779ca869803df192508314939186ae8de1ee"
 dependencies = [
  "vcell",
 ]
@@ -2465,12 +2460,28 @@ dependencies = [
  "heapless",
  "hkdf",
  "lakers",
+ "log",
  "nix 0.32.0",
  "p256",
  "rand_core 0.10.1",
  "sha2",
  "xarxa",
  "zeroize",
+]
+
+[[package]]
+name = "mai-ota"
+version = "0.1.0"
+source = "git+https://github.com/snabb/mai-ota.git?rev=7b2ab711801a3d82f21c30311020ec9980299afe#7b2ab711801a3d82f21c30311020ec9980299afe"
+dependencies = [
+ "embassy-boot",
+ "embassy-futures",
+ "embassy-sync",
+ "embassy-time",
+ "esp-bootloader-esp-idf",
+ "esp-hal",
+ "log",
+ "mai-coap",
 ]
 
 [[package]]
@@ -3286,6 +3297,12 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
 
 [[package]]
 name = "slab"

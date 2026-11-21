@@ -88,9 +88,8 @@ files are found by host name otherwise.
 | `/config/stored` | GET, PUT | | Read save status or save settings for the next boot |
 | `/coap/clients` | GET, POST, DELETE | | See [keys](#client-keys-over-coap). GET gives fingerprints as JSON, POST takes a hex credential, DELETE takes `?fp=` |
 | `/firmware` | GET | Yes | [OTA status](OTA.md#status-messages), JSON |
-| `/firmware/update` | POST | | The [HTTPS OTA command](OTA.md#send-an-update), JSON |
-| `/firmware/manifest` | PUT | | See [upload](#firmware-upload) |
-| `/firmware/image` | PUT | | Block1 |
+| `/firmware/update` | POST | | The [HTTPS OTA URL](OTA.md#send-an-update), plain text |
+| `/fw` | GET, PUT | | CBOR build and trial status. Raw app binary via Block1 for PUT |
 | `/reboot` | POST | | Empty |
 
 A refused request's payload gives the reason as text, such as `busy`, `already_running`
@@ -158,17 +157,16 @@ A `next` lower than the client's own offset means the device restarted.
 
 `tools/coap.py push` does this for you:
 
-1. `PUT /firmware/manifest` with a [HTTPS OTA command](OTA.md#send-an-update) without its
-   `url`.
-2. `PUT /firmware/image` with the image, using Block1. The manifest applies to one upload.
-3. The final 2.04 means it's verified and activated. The device then reboots on
-   [trial](OTA.md#trial-boot-and-rollback).
-4. Any authenticated request counts as the control plane's part of the trial, so `push` polls
-   `/firmware` until the trial has passed, or reports that it rolled back.
+1. `PUT /fw` with the raw app binary as `application/octet-stream`, using Block1.
+2. The final 2.04 means mai-ota verified and activated the image. The device
+   reboots on [trial](OTA.md#trial-boot-and-rollback).
+3. `push` polls `/firmware` for the requested build and confirms the control-plane
+   part of the trial with authenticated requests.
 
-It needs an image built with `OTA_ROLLBACK_BOOTLOADER=1`.
-Starting an upload aborts one already in progress. One that stalls for 30 seconds is
-abandoned, and the running image is never touched.
+Build with `OTA_ROLLBACK_BOOTLOADER=1`. CoAP uploads and HTTPS pulls share one
+inactive slot. A competing update is refused while that slot is reserved.
+To install the first mai-ota build on a device running the previous protocol,
+use the update tool from that device's firmware checkout.
 
 ## Finding devices
 

@@ -1,34 +1,28 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use crate::flash::FlashStorage;
 use embassy_futures::yield_now;
 use embassy_net::{iface::Iface, tcp::TcpSocket, wire::SocketAddr};
-use embassy_time::{Duration, Timer, with_timeout};
+use embassy_time::{Duration, with_timeout};
 use embedded_io_async::{Read, Write};
-use esp_hal::sha::Sha256Context;
-use esp_hal_ota::Ota;
-use esp32_led_mqtt::ota_protocol::{self, ImageError, ImageWriter, Request};
+use esp32_led_mqtt::ota_http::{self, Request};
 use heapless::String;
 use log::warn;
 use mbedtls_rs::TlsGroup;
 
-use super::{FlashAccess, UpdateSlot, status};
+use super::{EspUpload, UPLOAD, refusal, rollback_enabled, status};
 use crate::flash::{self, Job};
-
-type Updater<'a> = UpdateSlot<&'a mut FlashStorage>;
 
 static AVAILABLE: AtomicBool = AtomicBool::new(false);
 const READ_TIMEOUT: Duration = Duration::from_secs(15);
 const UPDATE_SECONDS: u64 = if cfg!(feature = "thread") { 1200 } else { 180 };
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(UPDATE_SECONDS);
-pub(crate) const DOWNLOAD_WATCHDOG_SECONDS: u64 = UPDATE_SECONDS + 10;
+pub const DOWNLOAD_WATCHDOG_SECONDS: u64 = UPDATE_SECONDS + 10;
 /// Only P-256 reaches the ECC accelerator, and it must be offered alone: with X25519
 /// also listed, Google's servers pick X25519 even when P-256 comes first. TLS 1.3
 /// requires servers to support P-256, so there is no fallback.
 const KEY_EXCHANGE_GROUPS: &[TlsGroup] = &[TlsGroup::Secp256r1];
 
-/// Network and TLS context for downloading updates. Holding the TLS context also
-/// proves `tls::initialize` started the SHA queue, without which hashing hangs.
+/// Network and TLS context for downloading updates.
 pub struct Client {
     iface: Iface<'static>,
     tls: &'static mbedtls_rs::Tls<'static>,
@@ -45,9 +39,6 @@ pub fn submit(payload: &[u8], retained: bool) -> Result<(), &'static str> {
         }
         let request = Request::parse(payload, option_env!("OTA_ALLOW_HTTP") == Some("1"))
             .map_err(|_| "invalid_command")?;
-        if request.manifest.build == env!("FIRMWARE_BUILD_ID") {
-            return Err("already_running");
-        }
         if !flash::try_claim() {
             return Err("busy");
         }
@@ -58,11 +49,6 @@ pub fn submit(payload: &[u8], retained: bool) -> Result<(), &'static str> {
         status("rejected", reason, 0);
     }
     result
-}
-
-/// Whether this image was built for a bootloader that can roll back.
-pub fn rollback_enabled() -> bool {
-    option_env!("OTA_ROLLBACK_BOOTLOADER") == Some("1")
 }
 
 /// Whether this image was built with the settings required to download updates.
@@ -90,28 +76,31 @@ pub fn client(iface: Option<Iface<'static>>, tls_context: crate::tls::Context) -
     client
 }
 
-/// Downloads, verifies and activates `request`, rebooting into it on success.
-pub async fn update(client: &Client, flash: &mut FlashStorage, request: &Request) {
+/// Returns whether mai-ota activated the image and scheduled the reboot.
+pub async fn update(client: &Client, request: &Request) -> bool {
     status("downloading", "", 0);
-    let result = match Ota::new(FlashAccess(flash)) {
-        Ok(ota) => with_timeout(
-            UPDATE_TIMEOUT,
-            download(client.tls, client.iface, &mut UpdateSlot(ota), request),
-        )
-        .await
-        .unwrap_or(Err("timeout")),
-        Err(_) => Err("partition_table"),
+    let mut guard = UPLOAD.lock().await;
+    let Some(upload) = guard.as_mut() else {
+        status("failed", "unavailable", 0);
+        return false;
     };
-    match result {
+    match with_timeout(
+        UPDATE_TIMEOUT,
+        download(client.tls, client.iface, upload, request),
+    )
+    .await
+    .unwrap_or(Err("timeout"))
+    {
         Ok(()) => {
             AVAILABLE.store(false, Ordering::Release);
             status("rebooting", "verified", 100);
-            Timer::after_secs(1).await;
-            esp_hal::system::software_reset();
+            true
         }
         Err(reason) => {
+            upload.abort();
             warn!("OTA failed: {}", reason);
             status("failed", reason, 0);
+            false
         }
     }
 }
@@ -119,7 +108,7 @@ pub async fn update(client: &Client, flash: &mut FlashStorage, request: &Request
 async fn download(
     tls_context: &mbedtls_rs::Tls<'static>,
     iface: Iface<'static>,
-    ota: &mut Updater<'_>,
+    ota: &mut EspUpload,
     request: &Request,
 ) -> Result<(), &'static str> {
     let address = crate::resolve(iface, &request.host).await?;
@@ -150,7 +139,7 @@ async fn download(
 
 async fn transfer<IO: Read + Write>(
     io: &mut IO,
-    ota: &mut Updater<'_>,
+    ota: &mut EspUpload,
     request: &Request,
 ) -> Result<(), &'static str> {
     let (open, close) = if request.host.contains(':') {
@@ -185,29 +174,24 @@ async fn transfer<IO: Read + Write>(
             break;
         }
     }
-    let size = request.manifest.size;
-    ota_protocol::validate_headers(&headers[..len], size).map_err(|_| "http_framing")?;
-    let mut remaining = size as usize;
+    let size = ota_http::content_length(&headers[..len]).map_err(|_| "http_framing")?;
+    ota.begin(Some(u64::from(size))).map_err(refusal)?;
+    let mut offset = 0;
     let mut block = [0; 1024];
-    let mut writer = ImageWriter::<Sha256Context>::new(&request.manifest)
-        .with_radio_switch(crate::config::alternate_profile_saved());
     let mut last_percent = 0;
-    while remaining != 0 {
-        let count = remaining.min(block.len());
+    while offset < size as usize {
+        let count = (size as usize - offset).min(block.len());
         read_exact(io, &mut block[..count]).await?;
-        writer
-            .push(ota, &block[..count])
-            .map_err(ImageError::reason)?;
-        remaining -= count;
-        let percent = writer.percent();
+        ota.write(offset, &block[..count]).await.map_err(refusal)?;
+        offset += count;
+        let percent = (offset * 100 / size as usize) as u8;
         if percent / 10 != last_percent / 10 {
             status("downloading", "", percent);
             last_percent = percent;
         }
         yield_now().await;
     }
-    status("verifying", "flash_readback", 100);
-    writer.finish(ota).map_err(ImageError::reason)
+    ota.commit().await.map_err(refusal)
 }
 
 async fn read_exact<IO: Read>(io: &mut IO, mut buffer: &mut [u8]) -> Result<(), &'static str> {

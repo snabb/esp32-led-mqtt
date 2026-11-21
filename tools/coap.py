@@ -19,7 +19,6 @@ import os
 import secrets
 import socket
 import sys
-import zlib
 from pathlib import Path
 
 import aiocoap
@@ -35,13 +34,9 @@ STAGE_SECONDS = 30
 # image can't download updates.
 UNHEALTHY_BOOT = {
     "bootloader_state",
-    "initial_metadata",
     "partition_layout",
     "partition_table",
     "missing_partition",
-    "otadata_erase",
-    "unknown_image_state",
-    "unknown_running_slot",
 }
 
 
@@ -94,7 +89,11 @@ def resolve_all(host):
                 authority = sockaddr[0]
             else:
                 address = ipaddress.IPv6Address(sockaddr[0].split("%")[0])
-                zone = f"%{socket.if_indextoname(sockaddr[3])}" if sockaddr[3] else ""
+                zone = (
+                    f"%{socket.if_indextoname(sockaddr[3])}"
+                    if sockaddr[3] and address.is_link_local
+                    else ""
+                )
                 authority = f"[{address}{zone}]"
             authorities[f"{authority}{separator}{port}"] = None
     if not authorities and error is not None:
@@ -156,9 +155,9 @@ class Device:
             code=code, uri=self.uri(path), payload=payload, **options
         )
 
-    async def request(self, code, path, payload=b""):
+    async def request(self, code, path, payload=b"", **options):
         response = await self.context.request(
-            self.message(code, path, payload)
+            self.message(code, path, payload, **options)
         ).response
         if not response.code.is_successful():
             detail = response.payload.decode(errors="replace")
@@ -348,19 +347,9 @@ async def read_trial_status(device, authority, deadline, *, fresh, timeout=20):
 
 async def push(device, image, *, confirm_host=None):
     build = image_build_id(image)
-    manifest = {
-        "size": len(image),
-        "crc32": zlib.crc32(image),
-        "sha256": hashlib.sha256(image).hexdigest(),
-        "target": "esp32c6",
-        "build": build,
-    }
-    await device.put(
-        "/firmware/manifest", json.dumps(manifest, separators=(",", ":")).encode()
-    )
     print(f"Uploading {build}: {len(image)} bytes")
     started = asyncio.get_running_loop().time()
-    await device.put("/firmware/image", image)
+    await device.request(aiocoap.PUT, "/fw", image, content_format=42)
     print(f"Uploaded in {asyncio.get_running_loop().time() - started:.1f} s")
     await wait_for_build(device, build, confirm_host=confirm_host)
 
@@ -413,7 +402,7 @@ async def run(args):
             case "clients":
                 await clients(device, args)
             case "ota":
-                await device.post("/firmware/update", args.file.read_bytes())
+                await device.post("/firmware/update", args.url.encode())
             case "push":
                 await push(
                     device, args.image.read_bytes(), confirm_host=args.confirm_host
@@ -454,9 +443,7 @@ def main():
     remove = client_actions.add_parser("remove")
     remove.add_argument("client", help="a fingerprint or a .ccs file")
     remove.add_argument("--no-reboot", action="store_true")
-    commands.add_parser("ota", help="start an HTTPS update").add_argument(
-        "file", type=Path
-    )
+    commands.add_parser("ota", help="start an HTTPS update").add_argument("url")
     push_command = commands.add_parser("push", help="upload an image")
     push_command.add_argument("image", type=Path)
     push_command.add_argument("--confirm-host", help="hostname or address after reboot")

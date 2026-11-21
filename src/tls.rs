@@ -52,8 +52,7 @@ impl MbedtlsWallClock for Clock {
 }
 
 /// Install the global MbedTLS hooks once, before any TLS object is created, and
-/// start the crypto work queues. The queues also serve the OTA digest, and keep running
-/// even if this returns an error.
+/// start the crypto work queues, which keep running even if this returns an error.
 pub fn initialize(accel: EspAccel<'static>) -> Context {
     let queue = QUEUE.init(ACCEL.init(accel).start());
     // SAFETY: main installs these static hooks once before creating TLS sessions.
@@ -104,10 +103,8 @@ pub async fn connect<'a>(
             );
             "tls_handshake"
         })?;
-    if !esp32_led_mqtt::ota_protocol::tls_flags_acceptable(
-        tls.tls_verification_details(),
-        mbedtls_rs::sys::MBEDTLS_X509_BADCERT_FUTURE,
-    ) {
+    // The clock starts at build time, so a newer certificate may start in the future.
+    if tls.tls_verification_details() & !mbedtls_rs::sys::MBEDTLS_X509_BADCERT_FUTURE != 0 {
         return Err("tls_certificate");
     }
     crate::memory::report("tls_connected");

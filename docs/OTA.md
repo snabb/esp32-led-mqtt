@@ -64,39 +64,19 @@ appears in every OTA status message.
 3. Upload `firmware.bin` to an HTTPS host. See
    [hosting requirements](#hosting-requirements).
 
-4. Write the command. `build` must equal the image's build ID. `crc32` is the
-   standard zlib CRC-32 of the whole file:
+4. Subscribe to the status topic and publish the URL without retain. Use an
+   immutable URL for each build.
 
    ```sh
-   python3 - firmware.bin https://firmware.example.com/firmware.bin v2 \
-     > command.json <<'EOF'
-   import hashlib, json, sys, zlib
-   image = open(sys.argv[1], "rb").read()
-   print(json.dumps({"url": sys.argv[2], "size": len(image), "crc32": zlib.crc32(image),
-                     "sha256": hashlib.sha256(image).hexdigest(), "target": "esp32c6",
-                     "build": sys.argv[3]}, separators=(",", ":")))
-   EOF
+   mosquitto_sub -h BROKER -t esp32-led-XXXXXX/ota/status -v
+   mosquitto_pub -h BROKER -t esp32-led-XXXXXX/ota/set \
+     -m 'https://firmware.example.com/v2/firmware.bin'
    ```
 
-   That produces:
+   Run the two commands in separate terminals. Supply broker credentials if required.
 
-   ```json
-   {"url":"https://firmware.example.com/firmware.bin","size":1148544,"crc32":200828364,"sha256":"<64 hex digits>","target":"esp32c6","build":"v2"}
-   ```
-
-   All six fields are required, and the device rejects any others.
-
-5. Watch the status topic and publish the command **without** retain. Add
-   `-u USER -P PASSWORD` if your broker needs them:
-
-   ```sh
-   mosquitto_sub -h BROKER -t esp32-led-XXXXXX/ota/status -v &
-   mosquitto_pub -h BROKER -t esp32-led-XXXXXX/ota/set -f command.json
-   ```
-
-A successful update reports `downloading` (in 10 % steps), `verifying`,
-`rebooting`, `trial` and finally `ready` with the new `running_build`. A failed
-download leaves the running image as it was. Downloads can't resume, so send the command again to retry.
+A successful update reports `downloading`, `rebooting`, `trial`, and finally
+`ready` with the new `running_build`. Send the URL again to retry a failed download.
 
 ## Status messages
 
@@ -113,7 +93,7 @@ transitions can be skipped:
 | `disabled` | `configure_network_and_ota`: OTA isn't built in, or there are no device settings. `tls_entropy` or `tls_init`: TLS initialization failed. Other details identify a failed boot check. |
 | `trial` | `health_check`: the new image is waiting for LEDs, networking and a control plane |
 | `downloading` | `progress` is 0–100 |
-| `verifying` | `flash_readback` |
+| `rolled_back` | The bootloader returned to the previous image |
 | `rebooting` | `verified`: the device is rebooting into the new image |
 | `rejected` | The command wasn't started (table below) |
 | `failed` | The step that failed (table below) |
@@ -122,8 +102,8 @@ transitions can be skipped:
 
 | Detail | Cause and fix |
 |---|---|
-| `invalid_command` | Malformed JSON, missing or extra fields, an `http://` URL without `OTA_ALLOW_HTTP`, `target` other than `esp32c6`, a `size` outside 288 bytes–1984 KiB, or a malformed digest |
-| `already_running` | `build` is the same as the running build ID |
+| `invalid_command` | The payload is an invalid URL, or uses HTTP without `OTA_ALLOW_HTTP=1` |
+| `already_running` | The image descriptor names the running build |
 | `unavailable` | OTA is disabled in the running image, or a trial boot hasn't been confirmed yet |
 | `busy` | An update or USB settings write is already running |
 | `retained_command` | The command was retained. Clear it with `mosquitto_pub -h BROKER -t PREFIX/ota/set -r -n`. |
@@ -131,12 +111,12 @@ transitions can be skipped:
 | `tls_handshake`, `tls_certificate`, other `tls_*` | The certificate chain isn't covered by the bundled roots, the host name doesn't match, the certificate expired before the build date, or the server doesn't accept P-256. Retry once: a one-off handshake failure has been seen. |
 | `http_framing` | Not a `200` response, missing or wrong `Content-Length`, chunked or compressed body, or a redirect |
 | `headers_too_large` | The response headers are over 2 KiB |
-| `image_identity` | Not an ESP32-C6 app image, a `build` that doesn't match the image, a different `hardware.json`, or a radio variant this device cannot activate |
-| `sha256`, `size`, `truncated`, `read`, `read_timeout` | The download didn't match the command or was cut off |
+| `wrong_project` | The image targets another hardware profile, or its radio profile is unavailable |
+| `image_length`, `image_too_large`, `truncated`, `read`, `read_timeout` | The response exceeds the slot, has invalid length, or was cut off |
 | `timeout` | The whole HTTPS update exceeded 180 seconds on Wi-Fi or 20 minutes on Thread |
-| `begin`, `flash_write`, `verify_or_activate`, `partition_table` | Flash or partition error. Check the serial log. |
+| `flash` | Flash I/O or readback failed. Check the serial log. |
 | `bootloader_state` (state `disabled`) | The bootloader doesn't support rollback. Reflash it as in the [README](../README.md#3-flash-over-usb). |
-| Serial log `OTA unavailable: partition_layout` (or `missing_partition`, `partition_table`) | The flash doesn't match `partitions.csv`. Settings aren't loaded either, so nothing reaches MQTT. Reflash as in the README. |
+| `partition_layout`, `missing_partition`, `partition_table` (state `disabled`) | The flash doesn't match `partitions.csv`. Settings aren't loaded either, so nothing reaches MQTT. Reflash as in the README. |
 
 ## Trial boot and rollback
 
@@ -152,9 +132,8 @@ valid. If not, it resets, and the bootloader switches back to the previous image
 - The old image doesn't retry the rejected update by itself.
 - OTA commands sent during the trial are rejected with `unavailable`.
 
-After a rollback, the next boot erases the failed image's `otadata` entry. Without that,
-esp-hal-ota 0.7.2 would overwrite the good entry on the next update, and the device could end
-up refusing further updates.
+On the next boot after a rollback, mai-ota reconciles `otadata` with the
+running slot before accepting another update.
 
 ## Reinstalling over USB
 
@@ -201,13 +180,13 @@ OTA is designed for a trusted network:
 - The MQTT command is the authorization. Anyone who can publish to
   `PREFIX/ota/set` can install any image from any HTTPS host whose certificate
   the bundled roots accept, if it matches the hardware profile. Restrict that topic with broker ACLs.
-- Images are checked against the SHA-256, CRC32 and size in the command and
-  against the app descriptor. They aren't signed.
+- HTTPS authenticates the download origin. mai-ota checks the image structure
+  and app descriptor, and reads the flash back as it writes. Images are unsigned.
 - There is no anti-rollback, so an older build can be installed.
 - Flash encryption and secure boot aren't used. Anyone with physical access can
   read the settings, credentials included.
 
-With the `coap` feature, a trusted CoAP client can upload any image. See [CoAP security](COAP.md#security).
+With the `coap` feature, a trusted CoAP client can upload a compatible image. See [CoAP security](COAP.md#security).
 
 ## Flash layout
 

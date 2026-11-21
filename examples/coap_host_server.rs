@@ -19,14 +19,13 @@ use std::{
 use esp32_led_mqtt::{
     EffectId,
     coap_api::{
-        ApiEndpoint, ApiRouter, ApiShared, Authenticated, Busy, ClientKeys, ClientList, Device,
-        Info, POLICY, PendingManifest, Resources, UploadAccess, resource,
+        ApiEndpoint, ApiRouter, ApiShared, Authenticated, Busy, COMMANDS, ClientKeys, ClientList,
+        Device, Info, POLICY, Resources, resource,
     },
     coap_keys,
     device_config::{CoapCredential, DeviceConfig},
     light_command::{LightState, LightUpdate},
     log_buffer::{LOG_BYTES, LogRead, LogRing},
-    ota_protocol::{ImageTarget, TargetError},
 };
 use futures::{executor::block_on, future::select, pin_mut};
 use heapless::String;
@@ -70,7 +69,6 @@ struct Shared {
     status: RefCell<String<192>>,
     image: RefCell<Vec<u8>>,
     logs: RefCell<Option<LogRing<LOG_BYTES>>>,
-    holding: Cell<bool>,
 }
 
 impl Shared {
@@ -159,66 +157,49 @@ impl Device for HostDevice {
         self.shared.log("reboot requested");
         Ok(())
     }
-    fn upload_enabled(&self) -> bool {
-        true
-    }
     fn authenticated(&self) {}
 }
 
-struct HostTarget(Rc<Shared>);
+struct HostUpload(Rc<Shared>);
 
-impl Drop for HostTarget {
-    fn drop(&mut self) {
-        self.0.holding.set(false);
+impl mai_ota::Uploader for HostUpload {
+    fn capacity(&self) -> u32 {
+        0x1f0000
     }
-}
 
-impl ImageTarget for HostTarget {
-    fn begin(&mut self, _: u32, _: u32) -> Result<(), TargetError> {
+    fn begin(&mut self, _: Option<u64>) -> Result<(), mai_ota::Refusal> {
         self.0.image.borrow_mut().clear();
-        Ok(())
-    }
-    fn write(&mut self, bytes: &[u8]) -> Result<(), TargetError> {
-        self.0.image.borrow_mut().extend_from_slice(bytes);
-        Ok(())
-    }
-    fn activate(&mut self) -> Result<(), TargetError> {
-        let crc = self.0.image.borrow().len();
-        self.0.log(&format!("activated an image of {crc} bytes"));
-        Ok(())
-    }
-}
-
-struct HostAccess(Rc<Shared>);
-
-impl UploadAccess for HostAccess {
-    type Target = HostTarget;
-    type Hash = sha2::Sha256;
-    fn acquire(&mut self) -> Option<HostTarget> {
-        if self.0.holding.replace(true) {
-            return None;
-        }
-        Some(HostTarget(self.0.clone()))
-    }
-    fn status(&mut self, state: &str, detail: &str, percent: u8) {
-        self.0.log(&format!("status {state} {detail} {percent}"));
         self.0
-            .set_status(state, detail, percent, env!("FIRMWARE_BUILD_ID"));
+            .set_status("uploading", "", 0, env!("FIRMWARE_BUILD_ID"));
+        Ok(())
     }
-    fn progress(&mut self) {}
-    fn finished(&mut self, activated: bool) {
-        if activated {
-            // Stands in for the reboot: report the build from the image's app descriptor.
-            let image = self.0.image.borrow();
-            let name = &image[48..80];
-            let end = name.iter().position(|b| *b == 0).unwrap_or(name.len());
-            let build = std::str::from_utf8(&name[..end]).unwrap_or("?");
-            self.0.set_status("ready", "", 0, build);
+
+    async fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<(), mai_ota::Refusal> {
+        let mut image = self.0.image.borrow_mut();
+        if image.len() != offset {
+            return Err(mai_ota::Refusal::OutOfOrder);
         }
+        image.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    async fn commit(&mut self) -> Result<(), mai_ota::Refusal> {
+        let image = self.0.image.borrow();
+        let descriptor =
+            mai_ota::image::esp_descriptor(&image, 13).map_err(mai_ota::Refusal::Image)?;
+        let build = std::str::from_utf8(descriptor.version)
+            .map_err(|_| mai_ota::Refusal::Image("invalid build ID"))?;
+        // Stand in for the reboot so the client can verify its requested build.
+        self.0.set_status("ready", "", 0, build);
+        Ok(())
+    }
+
+    fn abort(&mut self) {
+        self.0.image.borrow_mut().clear();
     }
 }
 
-async fn notify_logs(handle: Handle<'_, 1152, 0>) {
+async fn notify_logs(handle: Handle<'_, 1152, COMMANDS>) {
     loop {
         async_io::Timer::after(std::time::Duration::from_secs(STATUS_SECONDS)).await;
         let _ = handle.notify(resource::LOGS);
@@ -271,10 +252,19 @@ fn main() {
             Edhoc::with_store(SoftwareCrypto::new(os_rng()), identity, &*keys).unwrap();
         let api_shared = ApiShared::new();
         let mut endpoint = ApiEndpoint::new(&api_shared, protection).unwrap();
-        let manifest = PendingManifest::new();
-        let mut resources = Resources::new(&device, &keys, &manifest, HostAccess(shared.clone()));
+        let queue = mai_ota::coap::Queue::new();
+        let mut firmware = mai_ota::coap::Resource::with(
+            &queue,
+            env!("FIRMWARE_APP_PROJECT"),
+            env!("FIRMWARE_BUILD_ID"),
+        );
+        let mut resources = Resources::new(&device, &keys);
         let mut router = ApiRouter::new(&POLICY);
         resources.register(&mut router).unwrap();
+        use mai_coap::codec::Code;
+        router
+            .route("/fw", &[Code::GET, Code::PUT], &mut firmware)
+            .unwrap();
         let mut application = Authenticated {
             device: &device,
             router,
@@ -283,8 +273,9 @@ fn main() {
         println!("LISTEN {bind}");
         let server = endpoint.run(&mut socket, &clock, &mut application, &POLICY);
         let notifier = notify_logs(api_shared.handle());
-        pin_mut!(server, notifier);
-        let _ = select(server, notifier).await;
+        let worker = mai_ota::coap::worker(&queue, api_shared.handle(), &clock, HostUpload(shared));
+        pin_mut!(server, notifier, worker);
+        let _ = select(worker, select(server, notifier)).await;
     });
 }
 
