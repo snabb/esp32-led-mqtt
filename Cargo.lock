@@ -2472,7 +2472,7 @@ dependencies = [
 [[package]]
 name = "mai-ota"
 version = "0.1.0"
-source = "git+https://github.com/snabb/mai-ota.git?rev=7b2ab711801a3d82f21c30311020ec9980299afe#7b2ab711801a3d82f21c30311020ec9980299afe"
+source = "git+https://github.com/snabb/mai-ota.git?rev=6fcb11b2fbd51b5a76d80e954211448498c70661#6fcb11b2fbd51b5a76d80e954211448498c70661"
 dependencies = [
  "embassy-boot",
  "embassy-futures",

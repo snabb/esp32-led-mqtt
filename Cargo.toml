@@ -36,7 +36,7 @@ mqtt = ["dep:minimq", "_control"]
 _control = ["dep:mbedtls-rs", "dep:time"]
 
 [dependencies]
-mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "7b2ab711801a3d82f21c30311020ec9980299afe" }
+mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "6fcb11b2fbd51b5a76d80e954211448498c70661" }
 smart-leds = "0.4.0"
 heapless = { version = "0.9.3", features = ["serde"] }
 serde = { version = "1.0.229", default-features = false, features = ["derive"] }
@@ -83,7 +83,7 @@ esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c6", "log-04"] }
 esp-hal = { version = "1.2.0", features = ["esp32c6", "log-04", "unstable"] }
 esp-println = { version = "0.18.0", features = ["esp32c6", "log-04"] }
 esp-radio   = { version = "1.0.0-beta.1", features = ["esp32c6", "log-04", "unstable"] }
-mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "7b2ab711801a3d82f21c30311020ec9980299afe", features = ["esp32c6", "log"] }
+mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "6fcb11b2fbd51b5a76d80e954211448498c70661", features = ["esp32c6", "log"] }
 embedded-io-async = "0.7.0"
 embassy-embedded-hal = "0.6.0"
 mbedtls-rs = { git = "https://github.com/snabb/mbedtls-rs", rev = "42601bd06", default-features = false, features = ["tls", "esp32c6", "hook-wall-clock", "ssl-out-content-len-2048"], optional = true }
