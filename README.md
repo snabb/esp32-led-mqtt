@@ -154,8 +154,9 @@ a pale tint. Color Sand: grains fall from the top and pile up in coloured layers
 from the first LED, then the full pile slides out of the bottom. Falling Colours:
 one colour after another falls from the top and covers the whole strip.
 Bouncing Balls: soft-edged balls in different colours fall from the top,
-bounce at the first LED, then fall out through the bottom. Effect Variation
-raises the chance of overlapping drops, with up to eight balls at the maximum.
+bounce to different heights at the first LED, then fall out through the bottom.
+Effect Variation raises the chance of overlapping drops, with up to eight balls
+at the maximum.
 
 Christmas effects, drawn for a vertical strip with the first LED at the bottom:
 

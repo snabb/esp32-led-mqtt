@@ -4,10 +4,16 @@ use crate::{EffectRuntime, blend_rgb, hsv_rainbow16};
 const SLOT_MS: u64 = 400;
 const SLOTS_PER_CYCLE: u64 = 8;
 const FALL_MS: u64 = 1_000;
-const BOUNCE_MS: [u64; 3] = [900, 540, 324];
-const EXIT_MS: u64 = 350;
-const LIFETIME_MS: u64 = FALL_MS + BOUNCE_MS[0] + BOUNCE_MS[1] + BOUNCE_MS[2] + EXIT_MS;
+const MIN_REBOUND_MS: u64 = 500;
+const MAX_REBOUND_MS: u64 = 1_100;
+const EXIT_MS: u64 = 275;
 const RADIUS: f32 = 2.25;
+
+// Even the highest rebound must finish within the slots retained by render.
+const _: () = assert!(
+    FALL_MS + MAX_REBOUND_MS + MAX_REBOUND_MS / 2 + MAX_REBOUND_MS / 4 + EXIT_MS
+        <= SLOT_MS * SLOTS_PER_CYCLE
+);
 
 pub(super) fn render<const N: usize>(runtime: &mut EffectRuntime<N>) {
     runtime.frame.fill(Default::default());
@@ -22,14 +28,20 @@ pub(super) fn render<const N: usize>(runtime: &mut EffectRuntime<N>) {
     for slot in current_slot.saturating_sub(SLOTS_PER_CYCLE - 1)..=current_slot {
         let age = now - slot * SLOT_MS;
         let random = hash((slot as u32).wrapping_add(1));
-        if age >= LIFETIME_MS
-            || (slot % SLOTS_PER_CYCLE != 0 && u64::from(random >> 16) >= threshold)
-        {
+        if slot % SLOTS_PER_CYCLE != 0 && u64::from(random >> 16) >= threshold {
             continue;
         }
 
-        let center = ball_position(age, top);
-        let exit_fade = ((LIFETIME_MS - age) as f32 / EXIT_MS as f32).min(1.0);
+        let rebound = MIN_REBOUND_MS
+            + u64::from(random & 0xffff) * (MAX_REBOUND_MS - MIN_REBOUND_MS) / 0xffff;
+        let bounces = [rebound, rebound / 2, rebound / 4];
+        let lifetime = FALL_MS + bounces.iter().sum::<u64>() + EXIT_MS;
+        if age >= lifetime {
+            continue;
+        }
+
+        let center = ball_position(age, top, bounces);
+        let exit_fade = ((lifetime - age) as f32 / EXIT_MS as f32).min(1.0);
         let color = hsv_rainbow16((slot as u16).wrapping_mul(40_503), 255, 255);
         let first = (center - RADIUS) as usize;
         let end = ((center + RADIUS) as usize + 1).min(N);
@@ -41,7 +53,7 @@ pub(super) fn render<const N: usize>(runtime: &mut EffectRuntime<N>) {
     }
 }
 
-fn ball_position(mut age: u64, top: f32) -> f32 {
+fn ball_position(mut age: u64, top: f32, bounces: [u64; 3]) -> f32 {
     if age < FALL_MS {
         let t = age as f32 / FALL_MS as f32;
         return top * (1.0 - t * t);
@@ -50,7 +62,7 @@ fn ball_position(mut age: u64, top: f32) -> f32 {
 
     // Each rebound uses the same gravity. Shorter flights reduce both the
     // launch speed and the height.
-    for duration in BOUNCE_MS {
+    for duration in bounces {
         if age < duration {
             let elapsed = age as f32;
             return top * elapsed * (duration as f32 - elapsed) / (FALL_MS * FALL_MS) as f32;
@@ -60,5 +72,5 @@ fn ball_position(mut age: u64, top: f32) -> f32 {
 
     // Continue along the final downward trajectory through the bottom edge.
     let elapsed = age as f32;
-    -top * elapsed * (BOUNCE_MS[2] as f32 + elapsed) / (FALL_MS * FALL_MS) as f32
+    -top * elapsed * (bounces[2] as f32 + elapsed) / (FALL_MS * FALL_MS) as f32
 }
