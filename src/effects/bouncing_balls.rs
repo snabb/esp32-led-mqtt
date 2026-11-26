@@ -1,7 +1,8 @@
 use super::hash;
 use crate::{EffectRuntime, blend_rgb, hsv_rainbow16};
 
-const SLOT_MS: u64 = 400;
+// Space drops to fit the longest rebound sequence within eight slots.
+const SLOT_MS: u64 = 520;
 const SLOTS_PER_CYCLE: u64 = 8;
 const FALL_FROM_REST_MS: u64 = 1_250;
 const FASTEST_FALL_MS: u64 = 360;
@@ -17,8 +18,8 @@ const _: () = {
 
 const fn rebounds(fall: u64) -> [u64; 3] {
     // With common gravity, rebound flight time is proportional to impact
-    // speed. The first rebound retains 60% of that speed.
-    let first = (fall + FALL_FROM_REST_MS * FALL_FROM_REST_MS / fall) * 3 / 10;
+    // speed. The first rebound retains 85% of that speed.
+    let first = (fall + FALL_FROM_REST_MS * FALL_FROM_REST_MS / fall) * 17 / 40;
     [first, first / 2, first / 4]
 }
 
