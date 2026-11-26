@@ -6,6 +6,7 @@ use smart_leds::RGB8;
 // in render(), then add its EffectId variant and EFFECTS entry in lib.rs.
 mod ambient;
 mod aurora;
+mod bouncing_balls;
 mod breathe;
 mod christmas;
 mod color_sand;
@@ -83,6 +84,7 @@ pub(crate) fn render<const N: usize>(runtime: &mut EffectRuntime<N>) {
         EffectId::ColorBloom => ambient::color_bloom(runtime),
         EffectId::PrismTunnel => tunnel::render(runtime, &tunnel::PRISM),
         EffectId::SteelTunnel => tunnel::render(runtime, &tunnel::STEEL),
+        EffectId::BouncingBalls => bouncing_balls::render(runtime),
     }
 }
 
