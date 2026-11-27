@@ -57,10 +57,10 @@ pub(super) fn render<const N: usize>(runtime: &mut EffectRuntime<N>) {
         let color = hsv_rainbow16((slot as u16).wrapping_mul(40_503), 255, 255);
         let first = (center - RADIUS) as usize;
         let end = ((center + RADIUS) as usize + 1).min(N);
-        for index in first..end {
+        for (index, pixel) in runtime.frame.iter_mut().enumerate().take(end).skip(first) {
             let coverage = 1.0 - (index as f32 - center).abs() / RADIUS;
             let weight = (coverage * exit_fade * 255.0) as u8;
-            runtime.frame[index] = blend_rgb(runtime.frame[index], color, weight);
+            *pixel = blend_rgb(*pixel, color, weight);
         }
     }
 }
