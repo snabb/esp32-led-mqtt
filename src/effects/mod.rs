@@ -1,4 +1,4 @@
-use crate::{EffectId, EffectRuntime, scale_rgb};
+use crate::{EffectId, EffectRuntime, ease_wave16, scale_rgb};
 use color_waves::Variant;
 use smart_leds::RGB8;
 
@@ -21,6 +21,7 @@ mod fireflies;
 mod fireworks;
 mod flicker;
 mod juggle;
+mod lava_flow;
 mod lava_lamp;
 mod pacifica;
 mod paint_mixing;
@@ -85,6 +86,7 @@ pub(crate) fn render<const N: usize>(runtime: &mut EffectRuntime<N>) {
         EffectId::PrismTunnel => tunnel::render(runtime, &tunnel::PRISM),
         EffectId::SteelTunnel => tunnel::render(runtime, &tunnel::STEEL),
         EffectId::BouncingBalls => bouncing_balls::render(runtime),
+        EffectId::LavaFlow => lava_flow::render(runtime),
     }
 }
 
@@ -96,6 +98,15 @@ fn hash(value: u32) -> u32 {
     h ^= h >> 13;
     h = h.wrapping_mul(0xc2b2_ae35);
     h ^ (h >> 16)
+}
+
+/// Smooth 1D noise in `0..=255`; one random value per 256 units of `position`.
+fn value_noise(seed: u32, position: u32) -> u8 {
+    let sample = |cell: u32| hash(seed.wrapping_add(cell.wrapping_mul(0x9e37_79b1))) as u8;
+    let cell = position >> 8;
+    let weight = (ease_wave16(((position & 0xff) as u16) << 7) >> 8) as u8;
+    let (a, b) = (sample(cell), sample(cell.wrapping_add(1)));
+    (i32::from(a) + (i32::from(b) - i32::from(a)) * i32::from(weight) / 255) as u8
 }
 
 /// Caps the simulation work of one frame after a stall or at high speed.

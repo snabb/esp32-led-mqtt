@@ -158,6 +158,8 @@ bounce at the first LED, then fall out through the bottom. Faster drops bounce
 higher.
 Effect Variation raises the chance of overlapping drops, with up to eight balls
 at the maximum.
+Lava Flow: molten colours ooze down from the top in irregular surges, each
+flow running over the last so the strip is always covered.
 
 Christmas effects, drawn for a vertical strip with the first LED at the bottom:
 

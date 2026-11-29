@@ -31,7 +31,7 @@ pub fn device_slug(mac_suffix: [u8; 3]) -> heapless::String<16> {
 /// Home Assistant name for "no effect", which shows the solid color.
 pub const EFFECT_DISABLED_NAME: &str = "None";
 /// Display names in `EffectId` declaration order; also the button cycle order.
-pub const EFFECTS: [(EffectId, &str); 47] = [
+pub const EFFECTS: [(EffectId, &str); 48] = [
     (EffectId::Rainbow, "Rainbow"),
     (EffectId::ColorWipe, "Color Wipe"),
     (EffectId::Scan, "Scan"),
@@ -82,6 +82,7 @@ pub const EFFECTS: [(EffectId, &str); 47] = [
     (EffectId::PrismTunnel, "Prism Tunnel"),
     (EffectId::SteelTunnel, "Steel Tunnel"),
     (EffectId::BouncingBalls, "Bouncing Balls"),
+    (EffectId::LavaFlow, "Lava Flow"),
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -133,6 +134,7 @@ pub enum EffectId {
     PrismTunnel,
     SteelTunnel,
     BouncingBalls,
+    LavaFlow,
 }
 
 impl EffectId {

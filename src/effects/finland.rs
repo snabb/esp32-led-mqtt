@@ -4,8 +4,8 @@ pub(super) mod kaamos;
 pub(super) mod revontulet;
 pub(super) mod snowflakes;
 
-use super::{MAX_TICKS_PER_FRAME, hash, strip_position16};
-use crate::{EffectRuntime, blend_rgb, ease_wave16, half_sin8, half_sin16, scale_rgb};
+use super::{MAX_TICKS_PER_FRAME, hash, strip_position16, value_noise};
+use crate::{EffectRuntime, blend_rgb, half_sin8, half_sin16, scale_rgb};
 use smart_leds::RGB8;
 
 const BLUE: RGB8 = RGB8 {
@@ -18,15 +18,6 @@ const WHITE: RGB8 = RGB8 {
     g: 255,
     b: 255,
 };
-
-/// Smooth 1D noise in `0..=255`; one random value per 256 units of `position`.
-fn value_noise(seed: u32, position: u32) -> u8 {
-    let sample = |cell: u32| hash(seed.wrapping_add(cell.wrapping_mul(0x9e37_79b1))) as u8;
-    let cell = position >> 8;
-    let weight = (ease_wave16(((position & 0xff) as u16) << 7) >> 8) as u8;
-    let (a, b) = (sample(cell), sample(cell.wrapping_add(1)));
-    (i32::from(a) + (i32::from(b) - i32::from(a)) * i32::from(weight) / 255) as u8
-}
 
 /// `value_noise` position advancing one cell per `cell_ms` of effect time.
 fn noise_time(clock_us: u64, cell_ms: u32) -> u32 {
