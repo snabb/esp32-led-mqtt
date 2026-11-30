@@ -6,8 +6,8 @@ use core::net::{Ipv4Addr, Ipv6Addr};
 #[cfg(feature = "coap")]
 use edge_mdns::host::{Service, ServiceAnswers};
 use edge_mdns::{
-    HostAnswer, HostAnswers, HostAnswersMdnsHandler, MdnsError, MdnsHandler, MdnsRequest,
-    MdnsResponse, domain::base::Ttl, host::Host,
+    Continuation, HostAnswer, HostAnswers, HostAnswersMdnsHandler, MdnsError, MdnsHandler,
+    MdnsRequest, MdnsResponse, domain::base::Ttl, host::Host,
 };
 use embassy_futures::select::select;
 use embassy_net::{
@@ -58,14 +58,17 @@ pub async fn task(iface: Iface<'static>, identity: &'static DeviceIdentity, adve
         info!("mDNS answering as {}.local", identity.slug);
         // Announce the addresses, which may be new. IPv6 announces go out even without a
         // routable IPv6 address, for IPv6 queriers that want the A record.
-        if let Ok(MdnsResponse::Reply { data, .. }) =
-            handler.handle(MdnsRequest::None, &mut response)
-        {
-            if config.v4.is_some() {
-                send(&socket, data, SocketAddr::new(GROUP_V4.into(), PORT)).await;
-            }
-            send(&socket, data, SocketAddr::new(GROUP_V6.into(), PORT)).await;
-        }
+        send_response(
+            &socket,
+            &mut handler,
+            MdnsRequest::None,
+            &mut response,
+            [
+                config.v4.map(|_| SocketAddr::new(GROUP_V4.into(), PORT)),
+                Some(SocketAddr::new(GROUP_V6.into(), PORT)),
+            ],
+        )
+        .await;
         select(
             serve(&socket, &mut handler, &mut request, &mut response),
             network::wait_config(|state| state != config),
@@ -91,28 +94,56 @@ async fn serve(
             multicast: meta.local_addr.is_some_and(|addr| addr.is_multicast()),
             data: &request[..len],
         };
-        let (data, delay) = match handler.handle(request, response) {
-            Ok(MdnsResponse::Reply { data, delay }) => (data, delay),
-            Ok(MdnsResponse::None) | Err(MdnsError::InvalidMessage) => continue,
+        // Multicast replies go to the group for the family the query came in on.
+        let destination = if legacy {
+            meta.remote_addr
+        } else {
+            let group = match meta.remote_addr.addr {
+                IpAddr::V4(_) => GROUP_V4.into(),
+                IpAddr::V6(_) => GROUP_V6.into(),
+            };
+            SocketAddr::new(group, PORT)
+        };
+        send_response(
+            socket,
+            handler,
+            request,
+            response,
+            [Some(destination), None],
+        )
+        .await;
+    }
+}
+
+async fn send_response(
+    socket: &UdpSocket<'_>,
+    handler: &mut impl MdnsHandler,
+    request: MdnsRequest<'_>,
+    response: &mut [u8],
+    destinations: [Option<SocketAddr>; 2],
+) {
+    let mut current = Continuation::FIRST;
+    loop {
+        let (data, delay, next) = match handler.handle_part(request.clone(), current, response) {
+            Ok(MdnsResponse::Reply { data, delay }) => (data, delay, None),
+            Ok(MdnsResponse::Partial { data, delay, next }) => (data, delay, Some(next)),
+            Ok(MdnsResponse::None) | Err(MdnsError::InvalidMessage) => return,
             Err(err) => {
                 warn!("mDNS could not answer: {:?}", err);
-                continue;
+                return;
             }
         };
-        if legacy {
-            send(socket, data, meta.remote_addr).await;
-            continue;
-        }
         if delay {
             // RFC 6762 §6: 20–120 ms, so that responders to a shared record don't collide.
-            Timer::after_millis(20 + u64::from(Rng::new().random()) % 100).await;
+            Timer::after_millis(20 + u64::from(Rng::new().random()) % 101).await;
         }
-        // Answer in the family the query came in: a querier only listens on its own group.
-        let group = match meta.remote_addr.addr {
-            IpAddr::V4(_) => GROUP_V4.into(),
-            IpAddr::V6(_) => GROUP_V6.into(),
+        for destination in destinations.into_iter().flatten() {
+            send(socket, data, destination).await;
+        }
+        let Some(next) = next.filter(|&next| next > current) else {
+            return;
         };
-        send(socket, data, SocketAddr::new(group, PORT)).await;
+        current = next;
     }
 }
 
@@ -138,8 +169,7 @@ impl HostAnswers for Answers<'_> {
         let host = Host {
             hostname: self.hostname,
             ipv4: network::ipv4_address(self.iface).unwrap_or(Ipv4Addr::UNSPECIFIED),
-            // Not the link-local address: useless beyond the link, and without the cache-flush
-            // bit (edge-mdns sends none) queriers keep it next to the routable one.
+            // Advertise the address that CoAP clients can also use from outside this link.
             ipv6: network::routable_ipv6_address(self.iface).unwrap_or(Ipv6Addr::UNSPECIFIED),
             ttl: Ttl::from_secs(TTL_SECS),
         };
