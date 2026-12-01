@@ -1,4 +1,5 @@
 use crate::{EffectId, EffectRuntime, ease_wave16, scale_rgb};
+use bright_aurora::Variant as AuroraVariant;
 use color_waves::Variant;
 use smart_leds::RGB8;
 
@@ -8,6 +9,7 @@ mod ambient;
 mod aurora;
 mod bouncing_balls;
 mod breathe;
+mod bright_aurora;
 mod christmas;
 mod color_sand;
 mod color_waves;
@@ -87,6 +89,8 @@ pub(crate) fn render<const N: usize>(runtime: &mut EffectRuntime<N>) {
         EffectId::SteelTunnel => tunnel::render(runtime, &tunnel::STEEL),
         EffectId::BouncingBalls => bouncing_balls::render(runtime),
         EffectId::LavaFlow => lava_flow::render(runtime),
+        EffectId::AuroraSpectrum => bright_aurora::render(runtime, AuroraVariant::Spectrum),
+        EffectId::AuroraDrift => bright_aurora::render(runtime, AuroraVariant::Drift),
     }
 }
 

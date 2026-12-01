@@ -129,8 +129,9 @@ The device has five entities:
   Plasma Flow, the rate of the second wave in the wave effects, how often drops
   fall in Paint Mixing, the red/white ratio in Candy Cane, the bulb width (1–10
   LEDs) in Christmas Chase and Christmas Flow, and the tail length in Sinelon and
-  Colour Sinelon (doubling every 32 steps up). The ambient and tunnel effects
-  use it as described below. Other effects ignore it.
+  Colour Sinelon (doubling every 32 steps up). The ambient and tunnel
+  effects and Aurora Spectrum and Drift use it as described below.
+  Other effects ignore it.
 - **Chip Temperature** (diagnostic sensor, °C): die temperature, updated every minute.
 - **Firmware Version** (diagnostic sensor): the running build ID.
 
@@ -160,6 +161,11 @@ Effect Variation raises the chance of overlapping drops, with up to eight balls
 at the maximum.
 Lava Flow: molten colours ooze down from the top in irregular surges, each
 flow running over the last so the strip is always covered.
+Aurora Spectrum and Aurora Drift: Aurora's waves in cheerful colours, with
+every LED lit. Spectrum shows about a third of the colour wheel at once, Drift
+two or three neighbouring colours drifting faster round the wheel. Effect
+Variation sets how many colours show at once: one at 0, twice the normal
+spread at 255.
 
 Christmas effects, drawn for a vertical strip with the first LED at the bottom:
 
