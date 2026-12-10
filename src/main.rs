@@ -236,7 +236,7 @@ async fn main(spawner: Spawner) -> ! {
             }
         }
         #[cfg(feature = "thread")]
-        let iface = thread::start(spawner, peripherals.IEEE802154, settings, identity);
+        let iface = thread::start(spawner, peripherals.IEEE802154, settings, identity).await;
         if let Some(iface) = iface {
             #[cfg(any(feature = "mqtt", all(feature = "wifi", feature = "mdns")))]
             spawner.spawn(network::task(iface).unwrap());

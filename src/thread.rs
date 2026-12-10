@@ -25,8 +25,8 @@ use esp_radio::ieee802154::Ieee802154;
 use esp32_led_mqtt::device_config::DeviceConfig;
 use log::{info, warn};
 use openthread::{
-    DeviceRole, OpenThread, OtResources, OtSrpResources, SimpleRamSettings, SrpConf, SrpService,
-    esp::EspRadio, sys,
+    DeviceRole, OpenThread, OtResources, OtSrpResources, Radio, SimpleRamSettings, SrpConf,
+    SrpService, esp::EspRadio, sys,
 };
 use sha2::{Digest, Sha256};
 use static_cell::StaticCell;
@@ -132,13 +132,13 @@ impl Driver for MeshDriver {
     }
 }
 
-pub fn start(
+pub async fn start(
     spawner: Spawner,
     peripheral: IEEE802154<'static>,
     config: &DeviceConfig,
     identity: &DeviceIdentity,
 ) -> Option<Iface<'static>> {
-    match start_mesh(spawner, peripheral, config, identity) {
+    match start_mesh(spawner, peripheral, config, identity).await {
         Ok(iface) => Some(iface),
         Err(reason) => {
             warn!("Thread startup: {reason}");
@@ -147,7 +147,7 @@ pub fn start(
     }
 }
 
-fn start_mesh(
+async fn start_mesh(
     spawner: Spawner,
     peripheral: IEEE802154<'static>,
     config: &DeviceConfig,
@@ -192,8 +192,11 @@ fn start_mesh(
         mac[4],
         mac[5],
     ];
+    let mut radio = EspRadio::new(Ieee802154::new(peripheral));
+    let radio_caps = radio.init().await.map_err(|_| "initialize Thread radio")?;
     let thread = OpenThread::new_with_srp(
         eui64,
+        &radio_caps,
         rng,
         settings,
         RESOURCES.init(OtResources::new()),
@@ -242,7 +245,6 @@ fn start_mesh(
         stack.set_dns_servers(&[dns.into()]);
     }
 
-    let radio = EspRadio::new(Ieee802154::new(peripheral));
     thread.enable_thread(true).map_err(|_| "enable Thread")?;
     if cfg!(feature = "coap")
         && config.has_coap_keys()

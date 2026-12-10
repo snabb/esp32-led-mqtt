@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pyserial==3.5", "PyYAML==6.0.3"]
+# dependencies = ["pyserial==3.5", "PyYAML==6.0.4"]
 # ///
 """Provision persistent ESP32 device settings over USB without rebuilding firmware."""
 

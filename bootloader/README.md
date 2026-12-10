@@ -8,9 +8,9 @@ have it. Build one with:
 tools/build-ota-bootloader.sh
 ```
 
-The script needs Docker and network access. It runs ESP-IDF 6.1 from
-`espressif/idf@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c`
-(ESP-IDF revision `fff9895c82d744c7237be8847347bdd1b07c6643`). The container
+The script needs Docker and network access. It runs ESP-IDF 6.1.1 from
+`espressif/idf@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91`
+(ESP-IDF revision `051e4c4eb20346e043cdd47bc388fde75ff8af63`). The container
 mounts only a fresh `target/ota-bootloader.*` directory, not the repository.
 Set `IDF_IMAGE` to use a different image.
 
@@ -32,7 +32,7 @@ All of these are ignored by Git:
 | `SHA256SUMS` | Digests of the binary and configuration |
 | `build.log` | Full build output |
 
-A build on 2026-11-02 produced a 22,224-byte bootloader (10,544 bytes free
+A build on 2026-12-10 produced a 21,712-byte bootloader (11,056 bytes free
 below the partition table) with SHA-256
-`4c1b271b88cb23627fc6d6978afee6e1f9d6b7062a8c8cd5de75c6febd8afad3`.
+`250a6f219b502aed79e14c96da51925c5228a87a4b36cc7c143003b14a52715f`.
 That records one build. Later builds aren't guaranteed to be byte-identical.
