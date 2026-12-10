@@ -84,15 +84,22 @@ async fn serve(
     response: &mut [u8],
 ) -> ! {
     loop {
-        let Ok((len, meta)) = socket.recv_from(request).await else {
+        let Ok((packet, meta)) = socket.recv().await else {
             continue;
         };
+        let len = packet.len();
+        let Some(request) = request.get_mut(..len) else {
+            continue;
+        };
+        request.copy_from_slice(&packet);
+        // Return the RX buffer before response delays or TX wait for the same pool.
+        drop(packet);
         // RFC 6762 §6.7: a query from another port is a one-shot query, answered directly.
         let legacy = meta.remote_addr.port != PORT;
         let request = MdnsRequest::Request {
             legacy,
             multicast: meta.local_addr.is_some_and(|addr| addr.is_multicast()),
-            data: &request[..len],
+            data: request,
         };
         // Multicast replies go to the group for the family the query came in on.
         let destination = if legacy {
@@ -148,7 +155,7 @@ async fn send_response(
 }
 
 async fn send(socket: &UdpSocket<'_>, data: &[u8], to: SocketAddr) {
-    if let Err(err) = socket.send_to(data, to).await {
+    if let Err(err) = socket.send_slice(data, to).await {
         warn!("mDNS send failed: {:?}", err);
     }
 }

@@ -36,8 +36,7 @@ mqtt = ["dep:minimq", "_control"]
 _control = ["dep:mbedtls-rs", "dep:time"]
 
 [dependencies]
-# The next mai-ota revision requires esp-hal 1.3 and advances the shared mai-coap and Embassy pins.
-mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "6e588d934512a0f40aa5c4ce075c05a4999f544d" }
+mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "cd956d1958ad9f5863db026f5177eb40701f8506" }
 smart-leds = "0.4.0"
 heapless = { version = "0.9.4", features = ["serde"] }
 serde = { version = "1.0.230", default-features = false, features = ["derive"] }
@@ -47,7 +46,7 @@ embedded-storage = "0.3.2"
 embedded-storage-async = "0.4.2"
 log = "0.4.35"
 critical-section = "1.2.0"
-mai-coap = { git = "https://github.com/snabb/mai-coap.git", rev = "925b29b741664802a535fb4582e70d58c786be71", default-features = false, features = [
+mai-coap = { git = "https://github.com/snabb/mai-coap.git", rev = "3bfc814fd6d12e45e817c128ac156848fabcf32c", default-features = false, features = [
   "block1",
   "discovery",
   "edhoc",
@@ -63,7 +62,7 @@ edge-mdns = { version = "0.9.0", default-features = false, optional = true }
 embassy-executor = "0.10.0"
 embassy-futures  = "0.1.2"
 # Unreleased: the xarxa-based stack. The same revision as mai-coap's, so both share one stack.
-embassy-net = { git = "https://github.com/embassy-rs/embassy", rev = "8a940dab0d56a910277b816987e45315ca7979aa", default-features = false, features = [
+embassy-net = { git = "https://github.com/embassy-rs/embassy", rev = "ebafbf8d60197d70e4bd34d73b24dfb9a7cbff21", default-features = false, features = [
   "dns",
   "icmp-ping-reply",
   "iface-bind",
@@ -75,23 +74,23 @@ embassy-net = { git = "https://github.com/embassy-rs/embassy", rev = "8a940dab0d
 # mai-ota's ESP flash API takes an embassy-sync 0.8 mutex.
 embassy-sync     = "0.8.0"
 embassy-time     = "0.5.2"
-esp-alloc        = { version = "0.11.0", features = ["esp32c6"] }
-esp-backtrace = { version = "0.20.0", features = [
+esp-alloc        = { version = "0.12.0", features = ["esp32c6"] }
+esp-backtrace = { version = "0.21.0", features = [
   "esp32c6",
   "panic-handler",
   "println",
 ] }
-esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c6", "log-04"] }
-esp-hal = { version = "1.2.0", features = ["esp32c6", "log-04", "unstable"] }
-esp-println = { version = "0.18.0", features = ["esp32c6", "log-04"] }
-esp-radio   = { version = "1.0.0-beta.1", features = ["esp32c6", "log-04", "unstable"] }
-mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "6e588d934512a0f40aa5c4ce075c05a4999f544d", features = ["esp32c6", "log"] }
+esp-bootloader-esp-idf = { version = "0.7.0", features = ["esp32c6", "log-04"] }
+esp-hal = { version = "~1.3.0", features = ["esp32c6", "log-04", "unstable"] }
+esp-println = { version = "0.19.0", features = ["esp32c6", "log-04"] }
+esp-radio   = { version = "1.0.0-rc.0", features = ["esp32c6", "log-04", "unstable"] }
+mai-ota = { git = "https://github.com/snabb/mai-ota.git", rev = "cd956d1958ad9f5863db026f5177eb40701f8506", features = ["esp32c6", "log"] }
 embedded-io-async = "0.7.0"
 embassy-embedded-hal = "0.6.0"
-mbedtls-rs = { git = "https://github.com/snabb/mbedtls-rs", rev = "42601bd06", default-features = false, features = ["tls", "esp32c6", "hook-wall-clock", "ssl-out-content-len-2048"], optional = true }
+mbedtls-rs = { git = "https://github.com/snabb/mbedtls-rs", rev = "22d8e823fd7a06b2994a3f5317f571fbc8bc00d5", default-features = false, features = ["tls", "esp32c6", "hook-wall-clock", "ssl-out-content-len-2048"], optional = true }
 # OpenThread and TLS share Mbed TLS 0.3 and its process-wide allocator. The
 # released 0.4 ESP backend expects an infallible ECC constructor.
-mbedtls-rs-sys = { git = "https://github.com/snabb/mbedtls-rs", rev = "42601bd06", default-features = false, optional = true }
+mbedtls-rs-sys = { git = "https://github.com/snabb/mbedtls-rs", rev = "22d8e823fd7a06b2994a3f5317f571fbc8bc00d5", default-features = false, optional = true }
 # OpenThread's Rust trace logs include raw settings, including key material.
 openthread = { git = "https://github.com/esp-rs/openthread", rev = "01a677953c11f2d894092f5777edeb283b9a8449", default-features = false, features = [
   "esp-radio",
@@ -104,8 +103,8 @@ openthread = { git = "https://github.com/esp-rs/openthread", rev = "01a677953c11
 sha2 = { version = "0.11.3", default-features = false, optional = true }
 tinyrlibc = { version = "0.5.1", default-features = false, features = ["strtoul", "utoa"], optional = true }
 time = { version = "0.3.55", default-features = false, optional = true }
-mai-coap = { git = "https://github.com/snabb/mai-coap.git", rev = "925b29b741664802a535fb4582e70d58c786be71", default-features = false, features = ["embassy-net-xarxa-ipv4", "embassy-net-xarxa-ipv6", "embassy-time"], optional = true }
-esp-rtos    = { version = "0.4.0", features = ["embassy", "esp-radio", "esp32c6", "log-04"] }
+mai-coap = { git = "https://github.com/snabb/mai-coap.git", rev = "3bfc814fd6d12e45e817c128ac156848fabcf32c", default-features = false, features = ["embassy-net-xarxa-ipv4", "embassy-net-xarxa-ipv6", "embassy-time"], optional = true }
+esp-rtos    = { version = "0.5.0", features = ["embassy", "esp-radio", "esp32c6", "log-04"] }
 minimq      = { version = "0.13.6", default-features = false, optional = true }
 static_cell = "2.1.1"
 
@@ -114,9 +113,9 @@ futures = { version = "0.3.34", features = ["executor"] }
 
 [target.'cfg(not(target_arch = "riscv32"))'.dev-dependencies]
 async-io = "2.6.0"
-mbedtls-rs = { git = "https://github.com/snabb/mbedtls-rs", rev = "42601bd06" }
+mbedtls-rs = { git = "https://github.com/snabb/mbedtls-rs", rev = "22d8e823fd7a06b2994a3f5317f571fbc8bc00d5" }
 critical-section = { version = "1.2.0", features = ["std"] }
-mai-coap = { git = "https://github.com/snabb/mai-coap.git", rev = "925b29b741664802a535fb4582e70d58c786be71", default-features = false, features = ["client", "std"] }
+mai-coap = { git = "https://github.com/snabb/mai-coap.git", rev = "3bfc814fd6d12e45e817c128ac156848fabcf32c", default-features = false, features = ["client", "std"] }
 
 [build-dependencies]
 x509-cert = { version = "0.3.1", default-features = false, features = ["std"] }
@@ -138,27 +137,11 @@ lto           = 'fat'
 opt-level     = 's'
 
 [patch.crates-io]
-mbedtls-rs-sys = { git = "https://github.com/snabb/mbedtls-rs", rev = "42601bd06" }
-# The TLS crypto backend requires the 1.2 HAL series. This fork supplies the flash
-# API used by mai-ota and the stack-lent receive buffers used by xarxa.
-esp-alloc = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-backtrace = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-bootloader-esp-idf = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-config = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-hal = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-hal-procmacros = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-metadata-generated = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-phy = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-println = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-radio = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-radio-rtos-driver = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-riscv-rt = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-rom-sys = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-rtos = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
-esp-sync = { git = "https://github.com/snabb/esp-hal", rev = "35fd10c005c7f10751749bfe7460fcec05d0a2b5" }
+mbedtls-rs-sys = { git = "https://github.com/snabb/mbedtls-rs", rev = "22d8e823fd7a06b2994a3f5317f571fbc8bc00d5" }
 
 # embassy-net from Git names these by path; use the released crates that esp-rtos also uses.
 [patch."https://github.com/embassy-rs/embassy"]
 embassy-futures = { version = "=0.1.2" }
-embassy-sync    = { version = "=0.8.0" }
+embassy-sync    = { version = "=0.9.0" }
 embassy-time    = { version = "=0.5.2" }
+embassy-time-driver = { version = "=0.2.3" }

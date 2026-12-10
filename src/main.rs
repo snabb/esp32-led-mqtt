@@ -31,6 +31,8 @@ use esp_radio::wifi::{
 use esp32_led_mqtt::{EffectId, EffectRuntime, corrected};
 use log::{error, info, warn};
 use smart_leds::RGB8;
+#[cfg(feature = "wifi")]
+use static_cell::ConstStaticCell;
 use static_cell::StaticCell;
 
 mod button;
@@ -77,7 +79,8 @@ include!(concat!(env!("OUT_DIR"), "/hardware.rs"));
 
 /// Every packet in flight or queued in a UDP socket. A buffer holds a whole Wi-Fi frame.
 #[cfg(feature = "wifi")]
-static PACKET_POOL: StaticPool<1536, 16, 4> = StaticPool::new();
+static PACKET_POOL: ConstStaticCell<StaticPool<1536, 16, 4>> =
+    ConstStaticCell::new(StaticPool::new());
 
 // Transport clients use the embedded version to identify the running build.
 esp_bootloader_esp_idf::esp_app_desc!(
@@ -360,14 +363,6 @@ fn start_wifi(
         warn!("Wi-Fi profile required; provision over USB");
         return None;
     }
-    // A warm rollback leaves the 802.15.4 MAC in the modem domain.
-    let modem = esp_hal::peripherals::MODEM_SYSCON::regs();
-    modem
-        .modem_rst_conf()
-        .modify(|_, w| w.rst_zbmac().set_bit());
-    modem
-        .modem_rst_conf()
-        .modify(|_, w| w.rst_zbmac().clear_bit());
     let authentication = match settings.wifi_auth {
         esp32_led_mqtt::device_config::WifiAuth::Open => wifi::AuthenticationMethodConfig::Open,
         esp32_led_mqtt::device_config::WifiAuth::Wpa2Personal => {
@@ -408,7 +403,7 @@ fn start_wifi(
     let seed = (u64::from(rng.random()) << 32) | u64::from(rng.random());
     let (stack, runner) = embassy_net::Stack::new(
         mk_static!(StackStorage<'static>, StackStorage::new()),
-        &PACKET_POOL,
+        PACKET_POOL.take(),
         seed,
     );
     let iface = stack
@@ -456,7 +451,7 @@ async fn resolve(
     iface: embassy_net::iface::Iface<'static>,
     host: &str,
 ) -> Result<embassy_net::wire::IpAddr, &'static str> {
-    use embassy_net::dns::DnsQueryType;
+    use embassy_net::wire::DnsType;
     use embassy_time::with_timeout;
 
     if let Ok(address) = host.parse() {
@@ -467,9 +462,9 @@ async fn resolve(
     }
     let mut result = Err("dns");
     let kinds = if cfg!(feature = "thread") {
-        &[DnsQueryType::Aaaa][..]
+        &[DnsType::Aaaa][..]
     } else {
-        &[DnsQueryType::A, DnsQueryType::Aaaa]
+        &[DnsType::A, DnsType::Aaaa]
     };
     for &kind in kinds {
         result = match with_timeout(Duration::from_secs(15), iface.stack().dns_query(host, kind))

@@ -11,7 +11,9 @@ use embassy_futures::select::{select, select3};
 use embassy_net::{
     Runner, Stack, StackStorage, StaticPool,
     config::IFACE_ADDR_COUNT,
-    driver::{Capabilities, Driver, HardwareAddress, LinkState, Medium, NotSupported, PacketBuf},
+    driver::{
+        Capabilities, Driver, DriverBuf, HardwareAddress, LinkState, Medium, NotSupported, RxWanted,
+    },
     iface::Iface,
     route::Route,
     wire::{IpCidr, Ipv6Cidr},
@@ -29,13 +31,13 @@ use openthread::{
     SrpService, esp::EspRadio, sys,
 };
 use sha2::{Digest, Sha256};
-use static_cell::StaticCell;
+use static_cell::{ConstStaticCell, StaticCell};
 use tinyrlibc as _;
 
 use crate::identity::DeviceIdentity;
 
 const MTU: usize = 1280;
-static POOL: StaticPool<MTU, 16, 4> = StaticPool::new();
+static POOL: ConstStaticCell<StaticPool<MTU, 16, 4>> = ConstStaticCell::new(StaticPool::new());
 static STACK: StaticCell<StackStorage<'static>> = StaticCell::new();
 static IO: StaticCell<PacketIo> = StaticCell::new();
 static DRIVER: StaticCell<MeshDriver> = StaticCell::new();
@@ -45,7 +47,7 @@ static SRP: StaticCell<OtSrpResources<1, 128>> = StaticCell::new();
 static SETTINGS_BUFFER: StaticCell<[u8; 2048]> = StaticCell::new();
 static SETTINGS: StaticCell<SimpleRamSettings<'static>> = StaticCell::new();
 
-type PacketSlot = Channel<NoopRawMutex, PacketBuf, 1>;
+type PacketSlot = Channel<NoopRawMutex, DriverBuf, 1>;
 
 // All users run on the same executor. One pool buffer circulates through
 // `empty_rx`, the radio task, and `rx`; TX has its own independent queue.
@@ -97,17 +99,20 @@ impl Driver for MeshDriver {
         Ok(())
     }
 
-    fn rx_wanted(&mut self) -> usize {
-        usize::from(!self.rx_in_flight)
+    fn rx_wanted(&mut self) -> RxWanted {
+        RxWanted {
+            count: usize::from(!self.rx_in_flight),
+            starved: !self.rx_in_flight,
+        }
     }
 
-    fn rx_give(&mut self, packet: PacketBuf) {
+    fn rx_give(&mut self, packet: DriverBuf) {
         if !self.rx_in_flight {
             self.rx_in_flight = self.io.empty_rx.try_send(packet).is_ok();
         }
     }
 
-    fn receive(&mut self) -> Option<PacketBuf> {
+    fn receive(&mut self) -> Option<DriverBuf> {
         let packet = self.io.rx.try_receive().ok()?;
         self.rx_in_flight = false;
         Some(packet)
@@ -124,7 +129,7 @@ impl Driver for MeshDriver {
         }
     }
 
-    fn transmit(&mut self, packet: PacketBuf) -> Result<(), PacketBuf> {
+    fn transmit(&mut self, packet: DriverBuf) -> Result<(), DriverBuf> {
         self.io
             .tx
             .try_send(packet)
@@ -192,7 +197,8 @@ async fn start_mesh(
         mac[4],
         mac[5],
     ];
-    let mut radio = EspRadio::new(Ieee802154::new(peripheral));
+    let mut radio =
+        EspRadio::new(Ieee802154::new(peripheral).map_err(|_| "initialize 802.15.4 driver")?);
     let radio_caps = radio.init().await.map_err(|_| "initialize Thread radio")?;
     let thread = OpenThread::new_with_srp(
         eui64,
@@ -226,7 +232,7 @@ async fn start_mesh(
         attached: Cell::new(false),
         stack_waker: RefCell::new(None),
     });
-    let (stack, runner) = Stack::new(STACK.init(StackStorage::new()), &POOL, stack_seed);
+    let (stack, runner) = Stack::new(STACK.init(StackStorage::new()), POOL.take(), stack_seed);
     let iface = stack
         .add_iface_borrowed(DRIVER.init(MeshDriver {
             io,
