@@ -1,7 +1,7 @@
 //! Christmas effects, drawn for a vertical strip with LED 0 at the bottom.
 
 use super::{hash, sin_q16};
-use crate::{EffectRuntime, blend_rgb, scale_rgb, step_crossfade};
+use crate::{EffectRuntime, NORMAL_EFFECT_VARIATION, blend_rgb, scale_rgb, step_crossfade};
 use smart_leds::RGB8;
 
 const fn rgb(r: u8, g: u8, b: u8) -> RGB8 {
@@ -100,7 +100,7 @@ const BAND_MS: u32 = 5_000;
 
 /// A metallic strand: the body brightness sways slowly while short glints
 /// flash where bands of light drift upward. The colour cycles through gold,
-/// red, green and blue.
+/// red, green and blue. Variation controls glint intensity.
 pub(super) fn tinsel<const N: usize>(runtime: &mut EffectRuntime<N>) {
     let step = runtime.step(COLOR_MS) as usize;
     let base = blend_rgb(
@@ -108,7 +108,12 @@ pub(super) fn tinsel<const N: usize>(runtime: &mut EffectRuntime<N>) {
         TINSEL[(step + 1) % TINSEL.len()],
         step_crossfade(runtime.phase(COLOR_MS)),
     );
-    let highlight = blend_rgb(base, rgb(255, 250, 240), 170);
+    let variation = u32::from(runtime.params.variation);
+    let normal = u32::from(NORMAL_EFFECT_VARIATION);
+    let extra_white = variation.saturating_sub(normal) * 85 / (255 - normal);
+    let highlight = blend_rgb(base, rgb(255, 250, 240), (170 + extra_white) as u8);
+    // Fade the entire glint below midpoint so zero also removes its brightness lift.
+    let glint_strength = variation.min(normal);
     let (glint, sway, band) = (
         runtime.phase(GLINT_MS),
         runtime.phase(SWAY_MS),
@@ -126,6 +131,7 @@ pub(super) fn tinsel<const N: usize>(runtime: &mut EffectRuntime<N>) {
         let c16 = (c8 * c8) >> 16;
         let envelope = wave8(((index as u32 * 65_536 / 25) as u16).wrapping_sub(band));
         let weight = ((c16 * 255) >> 16) as u32 * envelope / 255;
+        let weight = weight * glint_strength / normal;
         *pixel = blend_rgb(scale_rgb(base, body as u8), highlight, weight as u8);
     }
 }
