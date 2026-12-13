@@ -31,7 +31,7 @@ pub fn device_slug(mac_suffix: [u8; 3]) -> heapless::String<16> {
 /// Home Assistant name for "no effect", which shows the solid color.
 pub const EFFECT_DISABLED_NAME: &str = "None";
 /// Display names in `EffectId` declaration order; also the button cycle order.
-pub const EFFECTS: [(EffectId, &str); 50] = [
+pub const EFFECTS: [(EffectId, &str); 51] = [
     (EffectId::Rainbow, "Rainbow"),
     (EffectId::ColorWipe, "Color Wipe"),
     (EffectId::Scan, "Scan"),
@@ -85,6 +85,7 @@ pub const EFFECTS: [(EffectId, &str); 50] = [
     (EffectId::LavaFlow, "Lava Flow"),
     (EffectId::AuroraSpectrum, "Aurora Spectrum"),
     (EffectId::AuroraDrift, "Aurora Drift"),
+    (EffectId::TinselWave, "Tinsel Wave"),
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -139,6 +140,7 @@ pub enum EffectId {
     LavaFlow,
     AuroraSpectrum,
     AuroraDrift,
+    TinselWave,
 }
 
 impl EffectId {
@@ -380,6 +382,10 @@ fn step_crossfade(progress: u16) -> u8 {
         return 0;
     }
     let x = (progress - HOLD) * 255 / (65536 - HOLD);
+    smoothstep8(x)
+}
+
+fn smoothstep8(x: u32) -> u8 {
     (x * x * (3 * 255 - 2 * x) / (255 * 255)) as u8
 }
 

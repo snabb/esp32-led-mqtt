@@ -1,7 +1,9 @@
 //! Christmas effects, drawn for a vertical strip with LED 0 at the bottom.
 
 use super::{hash, sin_q16};
-use crate::{EffectRuntime, NORMAL_EFFECT_VARIATION, blend_rgb, scale_rgb, step_crossfade};
+use crate::{
+    EffectRuntime, NORMAL_EFFECT_VARIATION, blend_rgb, scale_rgb, smoothstep8, step_crossfade,
+};
 use smart_leds::RGB8;
 
 const fn rgb(r: u8, g: u8, b: u8) -> RGB8 {
@@ -102,16 +104,42 @@ const BAND_MS: u32 = 5_000;
 /// flash where bands of light drift upward. The colour cycles through gold,
 /// red, green and blue. Variation controls glint intensity.
 pub(super) fn tinsel<const N: usize>(runtime: &mut EffectRuntime<N>) {
-    let step = runtime.step(COLOR_MS) as usize;
-    let base = blend_rgb(
-        TINSEL[step % TINSEL.len()],
-        TINSEL[(step + 1) % TINSEL.len()],
-        step_crossfade(runtime.phase(COLOR_MS)),
-    );
+    let crossfade = step_crossfade(runtime.phase(COLOR_MS));
     let variation = u32::from(runtime.params.variation);
+    render_tinsel(runtime, variation, |_| crossfade);
+}
+
+/// Tinsel with normal glints and a directional colour crossfade.
+pub(super) fn tinsel_wave<const N: usize>(runtime: &mut EffectRuntime<N>) {
+    let variation = runtime.params.variation;
+    let phase = u32::from(runtime.phase(COLOR_MS));
+    let duration = u32::from(variation.min(255 - variation)) * (65_536 * 3 / 10) / 127;
+    let elapsed = phase.saturating_sub(65_536 - duration);
+    // Half the window staggers the starts, leaving the other half for each LED's fade.
+    let travel = duration / 2;
+    let fade = (duration - travel).max(1);
+    render_tinsel(runtime, u32::from(NORMAL_EFFECT_VARIATION), |index| {
+        let last = N.saturating_sub(1);
+        let distance = if variation >= 128 {
+            last - index
+        } else {
+            index
+        };
+        let delay = distance as u32 * travel / last.max(1) as u32;
+        smoothstep8(elapsed.saturating_sub(delay).min(fade) * 255 / fade)
+    });
+}
+
+fn render_tinsel<const N: usize>(
+    runtime: &mut EffectRuntime<N>,
+    variation: u32,
+    crossfade: impl Fn(usize) -> u8,
+) {
+    let step = runtime.step(COLOR_MS) as usize % TINSEL.len();
+    let current = TINSEL[step];
+    let next = TINSEL[(step + 1) % TINSEL.len()];
     let normal = u32::from(NORMAL_EFFECT_VARIATION);
     let extra_white = variation.saturating_sub(normal) * 85 / (255 - normal);
-    let highlight = blend_rgb(base, rgb(255, 250, 240), (170 + extra_white) as u8);
     // Fade the entire glint below midpoint so zero also removes its brightness lift.
     let glint_strength = variation.min(normal);
     let (glint, sway, band) = (
@@ -120,6 +148,8 @@ pub(super) fn tinsel<const N: usize>(runtime: &mut EffectRuntime<N>) {
         runtime.phase(BAND_MS),
     );
     for (index, pixel) in runtime.frame.iter_mut().enumerate() {
+        let base = blend_rgb(current, next, crossfade(index));
+        let highlight = blend_rgb(base, rgb(255, 250, 240), (170 + extra_white) as u8);
         let body = 150 + wave8(sway.wrapping_add((index as u32 * 65_536 / 17) as u16)) * 80 / 255;
         // Each LED is a facet at a random angle that flashes as the light
         // passes it; c^16 keeps a flash to about a tenth of the turn.
@@ -133,5 +163,61 @@ pub(super) fn tinsel<const N: usize>(runtime: &mut EffectRuntime<N>) {
         let weight = ((c16 * 255) >> 16) as u32 * envelope / 255;
         let weight = weight * glint_strength / normal;
         *pixel = blend_rgb(scale_rgb(base, body as u8), highlight, weight as u8);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{EffectId, EffectParams};
+
+    #[test]
+    fn tinsel_wave_direction_speed_and_instant_switches() {
+        let frame = |variation, clock_us, weight| {
+            let mut runtime = EffectRuntime::<5>::new(EffectParams {
+                id: EffectId::TinselWave,
+                variation,
+                ..EffectParams::default()
+            });
+            runtime.clock_us = clock_us;
+            match weight {
+                Some(weight) => render_tinsel(&mut runtime, 128, |_| weight),
+                None => tinsel_wave(&mut runtime),
+            }
+            runtime.frame
+        };
+
+        let time = 8_100_000;
+        let old = frame(127, time, Some(0));
+        let next = frame(127, time, Some(255));
+        for (variation, leading, trailing) in [(127, 0, 4), (128, 4, 0)] {
+            let wave = frame(variation, time, None);
+            assert_ne!(wave[leading], old[leading]);
+            assert_ne!(wave[leading], next[leading]);
+            assert_eq!(wave[trailing], old[trailing]);
+        }
+
+        let time = 9_700_000;
+        for variation in [32, 223] {
+            assert_ne!(
+                frame(variation, time, None),
+                frame(variation, time, Some(0))
+            );
+        }
+        for variation in [1, 254] {
+            assert_eq!(
+                frame(variation, time, None),
+                frame(variation, time, Some(0))
+            );
+        }
+        for variation in [0, 255] {
+            for time in [9_999_999, 10_000_000] {
+                assert_eq!(
+                    frame(variation, time, None),
+                    frame(variation, time, Some(0))
+                );
+            }
+        }
+        assert_ne!(frame(0, 9_999_999, None), frame(0, 10_000_000, None));
     }
 }

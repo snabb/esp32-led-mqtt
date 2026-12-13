@@ -75,6 +75,7 @@ pub(crate) fn render<const N: usize>(runtime: &mut EffectRuntime<N>) {
         EffectId::ChristmasChase => christmas::christmas_chase(runtime),
         EffectId::ChristmasFlow => christmas::christmas_flow(runtime),
         EffectId::Tinsel => christmas::tinsel(runtime),
+        EffectId::TinselWave => christmas::tinsel_wave(runtime),
         EffectId::FinlandSnow => finland::render(runtime, 2),
         EffectId::FinlandBlueWhiteTwinkle => finland::render(runtime, 3),
         EffectId::FinlandSnowfall => finland::render(runtime, 5),

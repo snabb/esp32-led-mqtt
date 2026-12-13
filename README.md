@@ -176,6 +176,10 @@ Christmas effects, drawn for a vertical strip with the first LED at the bottom:
 In both, Effect Variation sets how many consecutive LEDs, 1–10, share a colour.
 - Tinsel: a metallic strand with glints in drifting bands of light, changing
   smoothly between gold, red, green and blue every 10 seconds.
+- Tinsel Wave: the same colours and glints, with the colour change sweeping
+  upward at Effect Variation 1–127 and downward at 128–254. The sweep is slowest
+  at 127 and 128, taking about three seconds at the default Effect Speed.
+  At 0 and 255, every LED changes colour at once.
 
 Finland effects use fixed palettes and are drawn for a vertical strip with the
 first LED at the bottom (`reverse_direction` in `hardware.json` flips a strip
